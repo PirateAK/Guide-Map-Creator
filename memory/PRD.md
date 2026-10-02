@@ -79,6 +79,7 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 ## Backlog / Future (P1/P2)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
+- ✅ DONE (Jun 2026): Grade Threshold (configurable steep %, input under Elevation toggle); Project Duplicate (clone button per project row); Places "Check all / Uncheck all" batch buttons; Place Notes Import (OSM opening hours + phone → marker footnote)
 - P1 (queued, user approved): Grade Threshold setting (configurable steep %); Project Duplicate (clone saved project)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass

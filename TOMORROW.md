@@ -3,12 +3,15 @@
 ## ✅ Shipped (Jun 2026)
 1. **True Road View** — line style switch (schematic / true road shape) in SVG preview + PDF
 2. **Shape Smoothing** — 0–100 slider, raw GPS trace → gentle curves
+3. **Grade Threshold** — configurable steep-grade % (input under Elevation toggle)
+4. **Project Duplicate** — clone button per saved project row
 5. **Places Along Route** — OSM POI finder with corridor slider, category chips, checkbox placement
+6. **Select All Nearby** — Check all / Uncheck all batch buttons in Places panel
+7. **Place Notes Import** — OSM opening hours + phone auto-fill the marker's printed footnote
 
 ## CONFIRMED QUEUE (user approved, build in this order)
 
-3. **Grade Threshold** — let the creator set what % grade counts as "steep" (currently fixed at 5%)
-4. **Project Duplicate** — clone a saved project as a starting point for a variant map
+(empty — all queued items shipped)
 
 ## Other ideas (not yet queued)
 
