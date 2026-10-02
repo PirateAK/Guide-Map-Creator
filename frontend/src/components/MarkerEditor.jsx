@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -42,6 +42,7 @@ export const MarkerEditor = ({ open, initial, onSave, onDelete, onClose }) => {
       <DialogContent className="sm:max-w-md bg-white" data-testid="marker-editor-dialog">
         <DialogHeader>
           <DialogTitle className="font-heading">{isEdit ? "Edit Marker" : "New Marker"} · mile {Number(form.mile).toFixed(2)}</DialogTitle>
+          <DialogDescription className="text-xs">Pick an icon, label and display mode for this point of interest.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="grid grid-cols-4 gap-2">

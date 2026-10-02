@@ -1,0 +1,35 @@
+# PRD — Universal Linear Guide Map Creator
+
+## Original Problem Statement
+Web app that turns a single US highway/road (start landmark → end landmark) into a clean, color-coded, subway-map-style linear strip diagram, exported as a multi-page vector PDF for guide books. Includes creator-placed custom markers (click / address / mile value; on-line vs off-line modes; preset icons; labels). React + FastAPI + MongoDB. USA only, single named road, both orientations (landscape/portrait), both page sizes (Letter 8.5×11 + 6×9 book trim), feature toggles (mile markers, speed changes, intersections major/all, streams, assets), label-collision handling with "more pages" nudge, projects saved in MongoDB.
+
+## User Choices
+- Real Overpass queries + Mongo caching; pre-cached demo road: Tongass Highway (AK-7), Ketchikan, AK, start = Ketchikan Creek
+- PDFs generated on-demand, direct download (no object storage)
+- Nominatim/geopy geocoding; JavaScript React (not TS)
+- Light clean UI, blue + red accents
+- v1 backend params: (1) zero-point bidirectional split (Page 1 Southbound / Page 2 Northbound from Ketchikan Creek), (2) smart label offsetting (lane stacking), (3) legend block on each page (Gray=Mile Markers, Red=MPH, Blue=Roads/Intersections)
+
+## Architecture
+- **Backend** (FastAPI, sync endpoints + pymongo):
+  - `route_builder.py` — Nominatim geocode, Overpass fetch (name + dominant-ref expansion), way stitching by shared nodes + gap bridging (merge_chains ≤0.6mi), linear projection (geometry.py), feature extraction (intersections via shared nodes, streams via shapely intersection, assets via centroid projection, speed changes via maxspeed tags — shows "No speed data", never faked), directional labels from way-name prefixes (North/South Tongass)
+  - `map_layout.py` — compute_pages (never cross mile 0, South/West-bound pages first), width-aware label lane stacking, crowding flag
+  - `pdf_render.py` — matplotlib PdfPages vector export, both orientations/sizes, legend per page
+  - `overpass_client.py` — 3-endpoint fallback + MongoDB response cache (overpass_cache, geocode_cache)
+  - API: POST /api/routes/build, /api/pages, /api/export/pdf, /api/geocode, /api/routes/{id}/project, projects CRUD (/api/projects)
+- **Frontend** (React JS): App.js (state), ControlPanel.jsx (form/toggles/markers/projects), StripCanvas.jsx (SVG pages mirroring PDF math, click-to-place), MarkerEditor.jsx (icon grid, mode, side, offset), lib/api.js, lib/mapTheme.js
+- **Mongo collections**: routes, projects, overpass_cache, geocode_cache
+
+## Implemented (Jun 2026 — MVP complete, all tests pass 10/10 backend, 11/11 frontend)
+- Route build from live OSM with caching; demo AK-7 pre-cached (~5s)
+- Bidirectional zero-point split (Page 1 Southbound 0→12.7, Page 2 Northbound 0→18.6)
+- Live SVG preview, 2-pane UI, feature toggles, orientation/page-size/max-pages controls
+- Custom markers: click-on-route, by address (geocode+project), by mile value; 8 preset icons; on-line/off-line with branch connector; edit/delete; label side
+- Label collision lanes + dense-page nudge; auto legend each page
+- Vector PDF export (direct download), projects save/load/delete
+- No auth (personal use v1); no credentials needed
+
+## Backlog / Future (P1/P2)
+- P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
+- P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass
+- GitHub push to PirateAK/Guide-Map-Creator (user-initiated via platform)
