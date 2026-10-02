@@ -1,7 +1,7 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import { COLORS, ICON_GLYPH, ASSET_GLYPH, LEGEND_ENTRIES } from "../lib/mapTheme";
 
-const PAGE_IN = { letter: [8.5, 11], book: [6, 9] };
+const PAGE_IN = { letter: [8.5, 11], book: [6, 9], tabloid: [11, 17], archd: [24, 36] };
 
 function dims(settings) {
   const [sw, sh] = PAGE_IN[settings.page_size] || PAGE_IN.letter;
@@ -13,10 +13,14 @@ function dims(settings) {
 
 const FS = (pt) => pt * 1.39;
 
-function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMarkerClick }) {
+function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMarkerClick, onMarkerDrag }) {
   const svgRef = useRef(null);
+  const dragRef = useRef(null);
+  const [drag, setDrag] = useState(null);
   const { W, H, landscape } = dims(settings);
   const aspect = W / H;
+  const sc = Math.max(1, Math.min(W, H) / 850);
+  const FSc = (pt) => FS(pt) * sc;
 
   const xy = (t, u) => {
     if (landscape) return [W * (0.07 + t * 0.86), H * (0.5 - u)];
@@ -26,16 +30,43 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   const laneStep = landscape ? 0.052 : 0.045;
   const base = 0.055;
 
-  const handleClick = (e) => {
+  const tFromEvent = (e) => {
     const rect = svgRef.current.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / rect.width) * W;
     const py = ((e.clientY - rect.top) / rect.height) * H;
-    let t;
-    if (landscape) t = (px / W - 0.07) / 0.86;
-    else t = (py / H - 0.12) / 0.76;
-    t = Math.max(0, Math.min(1, t));
-    const mile = page.start_mile + t * (page.end_mile - page.start_mile);
-    onRouteClick(Math.round(mile * 100) / 100);
+    const t = landscape ? (px / W - 0.07) / 0.86 : (py / H - 0.12) / 0.76;
+    return Math.max(0, Math.min(1, t));
+  };
+
+  const mileFromT = (t) => Math.round((page.start_mile + t * (page.end_mile - page.start_mile)) * 100) / 100;
+
+  const startMarkerDrag = (e, markerId) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const t0 = tFromEvent(e);
+    dragRef.current = { id: markerId, t: t0, t0, moved: false };
+    setDrag({ id: markerId, t: t0 });
+    const onMove = (ev) => {
+      const t = tFromEvent(ev);
+      const moved = dragRef.current.moved || Math.abs(t - dragRef.current.t0) > 0.004;
+      dragRef.current = { ...dragRef.current, t, moved };
+      setDrag({ id: markerId, t });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      const d = dragRef.current;
+      dragRef.current = null;
+      setDrag(null);
+      if (d.moved) onMarkerDrag(d.id, mileFromT(d.t));
+      else onMarkerClick(d.id);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp, { once: true });
+  };
+
+  const handleClick = (e) => {
+    const t = tFromEvent(e);
+    onRouteClick(mileFromT(t));
   };
 
   const [x0, y0] = xy(0, 0);
@@ -46,7 +77,8 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   const dyFor = (sgn) => (landscape ? (sgn > 0 ? "0" : "0.8em") : "0.35em");
 
   (page.items || []).forEach((it, idx) => {
-    const t = Math.max(0, Math.min(1, it.t));
+    const dragging = drag && it.kind === "marker" && drag.id === it.marker_id;
+    const t = dragging ? drag.t : Math.max(0, Math.min(1, it.t));
     const sgn = it.side === "above" ? 1 : -1;
     const lane = it.lane || 0;
     const uLab = sgn * (base + lane * laneStep);
@@ -55,13 +87,13 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
     const perp = (u1, u2, color, dash, lw = 1) => {
       const [ax, ay] = xy(t, u1);
       const [bx, by] = xy(t, u2);
-      return <line key={`${key}-ln-${u1}`} x1={ax} y1={ay} x2={bx} y2={by} stroke={color} strokeWidth={lw} strokeDasharray={dash} />;
+      return <line key={`${key}-ln-${u1}`} x1={ax} y1={ay} x2={bx} y2={by} stroke={color} strokeWidth={lw * sc} strokeDasharray={dash} />;
     };
 
     if (it.kind === "mile_marker") {
       els.push(perp(-0.012, 0.012, COLORS.mile_marker, null, 1.6));
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FS(6)} fill={COLORS.mile_marker} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(6)} fill={COLORS.mile_marker} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -70,9 +102,9 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
     if (it.kind === "zero") {
       const [px, py] = xy(t, 0);
       els.push(perp(0, uLab * 0.82, COLORS.line, null, 1.2));
-      els.push(<circle key={`${key}-c`} cx={px} cy={py} r={9} fill="white" stroke={COLORS.line} strokeWidth={3} />);
+      els.push(<circle key={`${key}-c`} cx={px} cy={py} r={9 * sc} fill="white" stroke={COLORS.line} strokeWidth={3 * sc} />);
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FS(8.5)} fontWeight="700" fill="#0F172A" textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(8.5)} fontWeight="700" fill="#0F172A" textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -82,9 +114,9 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       const c = COLORS.intersection;
       const [px, py] = xy(t, 0);
       els.push(perp(0.012, uLab * 0.88, c, null, 0.8));
-      els.push(<circle key={`${key}-c`} cx={px} cy={py} r={it.major ? 6 : 4.2} fill="white" stroke={c} strokeWidth={2.2} />);
+      els.push(<circle key={`${key}-c`} cx={px} cy={py} r={(it.major ? 6 : 4.2) * sc} fill="white" stroke={c} strokeWidth={2.2 * sc} />);
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FS(it.major ? 7 : 6.2)} fontWeight={it.major ? "700" : "400"} fill={c} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(it.major ? 7 : 6.2)} fontWeight={it.major ? "700" : "400"} fill={c} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -94,9 +126,9 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       const c = COLORS.stream;
       const [px, py] = xy(t, 0);
       els.push(perp(0.012, uLab * 0.88, c, "3,3", 0.8));
-      els.push(<rect key={`${key}-c`} x={px - 4} y={py - 4} width={8} height={8} transform={`rotate(45 ${px} ${py})`} fill={c} stroke="white" strokeWidth={1} />);
+      els.push(<rect key={`${key}-c`} x={px - 4 * sc} y={py - 4 * sc} width={8 * sc} height={8 * sc} transform={`rotate(45 ${px} ${py})`} fill={c} stroke="white" strokeWidth={1} />);
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FS(6.2)} fontStyle="italic" fill={c} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(6.2)} fontStyle="italic" fill={c} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -106,9 +138,9 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       const c = COLORS.speed;
       const [px, py] = xy(t, 0);
       els.push(perp(-0.012, uLab * 0.88, c, null, 0.8));
-      els.push(<rect key={`${key}-c`} x={px - 4.5} y={py - 4.5} width={9} height={9} fill={c} stroke="white" strokeWidth={1} />);
+      els.push(<rect key={`${key}-c`} x={px - 4.5 * sc} y={py - 4.5 * sc} width={9 * sc} height={9 * sc} fill={c} stroke="white" strokeWidth={1} />);
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FS(6.4)} fontWeight="700" fill={c} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(6.4)} fontWeight="700" fill={c} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -121,14 +153,14 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       const [px, py] = xy(t, uPt);
       els.push(perp(0, uPt, c, "3,3", 1));
       els.push(perp(uPt + sgn * 0.012, uLab * 0.9, c, null, 0.7));
-      els.push(<circle key={`${key}-c`} cx={px} cy={py} r={6.5} fill={c} stroke="white" strokeWidth={1.4} />);
+      els.push(<circle key={`${key}-c`} cx={px} cy={py} r={6.5 * sc} fill={c} stroke="white" strokeWidth={1.4 * sc} />);
       els.push(
-        <text key={`${key}-g`} x={px} y={py} fontSize={FS(5.5)} fontWeight="700" fill="white" textAnchor="middle" dy="0.35em">
+        <text key={`${key}-g`} x={px} y={py} fontSize={FSc(5.5)} fontWeight="700" fill="white" textAnchor="middle" dy="0.35em">
           {ASSET_GLYPH[it.subtype] || "A"}
         </text>
       );
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FS(6.2)} fill={c} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(6.2)} fill={c} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -146,20 +178,22 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
         <g
           key={`${key}-g`}
           data-testid={`svg-marker-${it.marker_id}`}
-          className="cursor-pointer"
-          onClick={(e) => {
-            e.stopPropagation();
-            onMarkerClick(it.marker_id);
-          }}
+          className={dragging ? "cursor-grabbing" : "cursor-grab"}
+          onPointerDown={(e) => startMarkerDrag(e, it.marker_id)}
         >
-          <circle cx={px} cy={py} r={7.5} fill={c} stroke="white" strokeWidth={1.6} />
-          <text x={px} y={py} fontSize={FS(5.8)} fontWeight="700" fill="white" textAnchor="middle" dy="0.35em">
+          <circle cx={px} cy={py} r={(dragging ? 9 : 7.5) * sc} fill={c} stroke="white" strokeWidth={1.6 * sc} />
+          <text x={px} y={py} fontSize={FSc(5.8)} fontWeight="700" fill="white" textAnchor="middle" dy="0.35em" style={{ pointerEvents: "none" }}>
             {ICON_GLYPH[it.icon] || "★"}
           </text>
+          {dragging && (
+            <text x={px} y={py - 14 * sc} fontSize={FSc(7)} fontWeight="700" fill="#92400E" textAnchor="middle">
+              mi {Math.abs(mileFromT(t)).toFixed(2)}
+            </text>
+          )}
         </g>
       );
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FS(6.6)} fontWeight="700" fill="#92400E" textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(6.6)} fontWeight="700" fill="#92400E" textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -179,17 +213,17 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
         className="w-full h-auto block"
         data-testid={`page-svg-${page.page_num}`}
       >
-        <text x={W * 0.05} y={H * 0.05} fontSize={FS(15)} fontWeight="800" fill="#0F172A">
+        <text x={W * 0.05} y={H * 0.05} fontSize={FSc(15)} fontWeight="800" fill="#0F172A">
           {roadName}
         </text>
-        <text x={W * 0.05} y={H * 0.082} fontSize={FS(9)} fill="#475569">
+        <text x={W * 0.05} y={H * 0.082} fontSize={FSc(9)} fill="#475569">
           {`Page ${page.page_num} of ${nPages}  •  ${page.direction}  •  Mile ${Math.abs(page.start_mile).toFixed(1)} → ${Math.abs(page.end_mile).toFixed(1)}`}
         </text>
-        <text x={W * 0.95} y={H * 0.05} fontSize={FS(9)} fill="#64748B" textAnchor="end">
+        <text x={W * 0.95} y={H * 0.05} fontSize={FSc(9)} fill="#64748B" textAnchor="end">
           {region}
         </text>
 
-        <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={COLORS.line} strokeWidth={7} strokeLinecap="round" />
+        <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={COLORS.line} strokeWidth={7 * sc} strokeLinecap="round" />
         <rect
           x={landscape ? x0 : x0 - 17}
           y={landscape ? y0 - 17 : y0}
@@ -205,7 +239,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
 
         <g>
           <rect x={legX} y={legY} width={legW} height={legH} fill="white" stroke="#CBD5E1" strokeWidth={1} />
-          <text x={legX + 10} y={legY + 18} fontSize={FS(6.5)} fontWeight="700" fill="#0F172A">
+          <text x={legX + 10} y={legY + 18} fontSize={FSc(6.5)} fontWeight="700" fill="#0F172A">
             LEGEND
           </text>
           {LEGEND_ENTRIES.map(([c, label], i) => {
@@ -216,7 +250,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
             return (
               <g key={label}>
                 <rect x={ex} y={ey - 6} width={11} height={9} fill={c} />
-                <text x={ex + 17} y={ey + 1} fontSize={FS(5.4)} fill="#334155">
+                <text x={ex + 17} y={ey + 1} fontSize={FSc(5.4)} fill="#334155">
                   {label}
                 </text>
               </g>
@@ -224,7 +258,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
           })}
         </g>
         {page.crowded && (
-          <text x={W / 2} y={H - 8} fontSize={FS(6.5)} fill="#B45309" fontStyle="italic" textAnchor="middle">
+          <text x={W / 2} y={H - 8} fontSize={FSc(6.5)} fill="#B45309" fontStyle="italic" textAnchor="middle">
             Dense page — consider increasing the page count for readability.
           </text>
         )}
@@ -233,7 +267,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   );
 }
 
-export const StripCanvas = ({ pagesData, settings, onRouteClick, onMarkerClick }) => {
+export const StripCanvas = ({ pagesData, settings, onRouteClick, onMarkerClick, onMarkerDrag }) => {
   if (!pagesData) return null;
   return (
     <div className="space-y-6" data-testid="strip-canvas">
@@ -247,6 +281,7 @@ export const StripCanvas = ({ pagesData, settings, onRouteClick, onMarkerClick }
           nPages={pagesData.pages.length}
           onRouteClick={onRouteClick}
           onMarkerClick={onMarkerClick}
+          onMarkerDrag={onMarkerDrag}
         />
       ))}
     </div>

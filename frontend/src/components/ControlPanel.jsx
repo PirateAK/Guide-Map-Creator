@@ -93,6 +93,8 @@ export const ControlPanel = ({
                     <SelectContent className="bg-white">
                       <SelectItem value="letter">Letter 8.5 × 11</SelectItem>
                       <SelectItem value="book">Guide book 6 × 9</SelectItem>
+                      <SelectItem value="tabloid">Tabloid 11 × 17</SelectItem>
+                      <SelectItem value="archd">Poster 24 × 36</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -101,6 +103,14 @@ export const ControlPanel = ({
                 <Label htmlFor="maxpages">Max page count</Label>
                 <Input id="maxpages" data-testid="max-pages-input" type="number" min="1" max="12" value={settings.max_pages}
                   onChange={(e) => setSettings({ ...settings, max_pages: Math.max(1, Math.min(12, parseInt(e.target.value) || 2)) })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-slate-700">PDF cover page</span>
+                <Switch
+                  data-testid="toggle-include-cover"
+                  checked={settings.include_cover}
+                  onCheckedChange={(v) => setSettings({ ...settings, include_cover: v })}
+                />
               </div>
             </AccordionContent>
           </AccordionItem>

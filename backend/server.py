@@ -44,6 +44,7 @@ class Settings(BaseModel):
     orientation: str = "landscape"
     page_size: str = "letter"
     max_pages: int = 2
+    include_cover: bool = True
     toggles: Toggles = Toggles()
 
 
@@ -52,6 +53,7 @@ class BuildRequest(BaseModel):
     road_name: str
     start_landmark: Optional[str] = None
     end_landmark: Optional[str] = None
+    chain_index: Optional[int] = None
 
 
 class Marker(BaseModel):
@@ -104,11 +106,14 @@ def routes_build(req: BuildRequest):
     try:
         route = build_route(req.region.strip(), req.road_name.strip(),
                             (req.start_landmark or "").strip() or None,
-                            (req.end_landmark or "").strip() or None)
+                            (req.end_landmark or "").strip() or None,
+                            req.chain_index)
     except BuildError as e:
         raise HTTPException(status_code=422, detail=e.message)
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
+    if "candidates" in route:
+        return route
     route_id = str(uuid.uuid4())
     db.routes.replace_one({"_id": route_id}, {"_id": route_id, **route,
                           "created_at": datetime.now(timezone.utc).isoformat()}, upsert=True)

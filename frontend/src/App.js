@@ -3,10 +3,11 @@ import "@/App.css";
 import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 import { Button } from "./components/ui/button";
-import { Download, Loader2, Route as RouteIcon, TriangleAlert } from "lucide-react";
+import { Download, Loader2, Printer, Route as RouteIcon, TriangleAlert } from "lucide-react";
 import { ControlPanel } from "./components/ControlPanel";
 import { StripCanvas } from "./components/StripCanvas";
 import { MarkerEditor } from "./components/MarkerEditor";
+import { CandidatePicker } from "./components/CandidatePicker";
 import * as api from "./lib/api";
 
 const DEMO = { region: "Ketchikan, Alaska", road_name: "Tongass Highway", start_landmark: "Ketchikan Creek", end_landmark: "" };
@@ -14,6 +15,7 @@ const DEFAULT_SETTINGS = {
   orientation: "landscape",
   page_size: "letter",
   max_pages: 2,
+  include_cover: true,
   toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true },
 };
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -26,9 +28,11 @@ export default function App() {
   const [pagesData, setPagesData] = useState(null);
   const [building, setBuilding] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [editor, setEditor] = useState({ open: false, initial: null });
   const [projects, setProjects] = useState([]);
   const [savingProject, setSavingProject] = useState(false);
+  const [candidates, setCandidates] = useState(null);
 
   useEffect(() => {
     document.title = "Linear Guide Map Creator";
@@ -57,6 +61,10 @@ export default function App() {
     setBuilding(true);
     try {
       const r = await api.buildRoute(f);
+      if (r.candidates) {
+        setCandidates({ list: r.candidates, form: f });
+        return;
+      }
       setRoute(r);
       setMarkers([]);
       (r.warnings || []).forEach((w) => toast.warning("Data note", { description: w, duration: 7000 }));
@@ -100,6 +108,9 @@ export default function App() {
     else setMarkers([...markers, { ...m, id: newId() }]);
     setEditor({ open: false, initial: null });
   };
+  const onMarkerDrag = (id, mile) => {
+    setMarkers((prev) => prev.map((x) => (x.id === id ? { ...x, mile } : x)));
+  };
   const onDeleteMarker = (id) => {
     setMarkers(markers.filter((x) => x.id !== id));
     setEditor({ open: false, initial: null });
@@ -120,6 +131,32 @@ export default function App() {
       toast.error("Export failed", { description: e.response?.data?.detail || e.message });
     } finally {
       setExporting(false);
+    }
+  };
+
+  const onPrint = async () => {
+    setPrinting(true);
+    try {
+      const blob = await api.exportPdf({ route_id: route.route_id, settings, markers });
+      const url = URL.createObjectURL(blob);
+      const iframe = document.createElement("iframe");
+      iframe.style.display = "none";
+      iframe.src = url;
+      document.body.appendChild(iframe);
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow.focus();
+          iframe.contentWindow.print();
+        } catch {
+          window.open(url, "_blank");
+        }
+      };
+      toast.info("Print dialog opening", { description: "Pick your printer (incl. large-format), paper size and scaling there. The PDF is vector — it scales losslessly." });
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+    } catch (e) {
+      toast.error("Print failed", { description: e.response?.data?.detail || e.message });
+    } finally {
+      setPrinting(false);
     }
   };
 
@@ -188,6 +225,16 @@ export default function App() {
             </span>
           )}
           <Button
+            variant="outline"
+            className="border-slate-300"
+            data-testid="print-button"
+            disabled={!route || printing}
+            onClick={onPrint}
+          >
+            {printing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
+            Print
+          </Button>
+          <Button
             className="bg-red-600 hover:bg-red-700 text-white"
             data-testid="pdf-export-button"
             disabled={!route || exporting}
@@ -233,10 +280,19 @@ export default function App() {
               <p className="text-sm">Geocoding, querying OpenStreetMap & stitching the road… (can take up to a minute for new areas)</p>
             </div>
           )}
-          <StripCanvas pagesData={pagesData} settings={settings} onRouteClick={onRouteClick} onMarkerClick={onEditMarker} />
+          <StripCanvas pagesData={pagesData} settings={settings} onRouteClick={onRouteClick} onMarkerClick={onEditMarker} onMarkerDrag={onMarkerDrag} />
         </main>
       </div>
 
+      <CandidatePicker
+        candidates={candidates?.list}
+        onPick={(index) => {
+          const f = { ...candidates.form, chain_index: index };
+          setCandidates(null);
+          doBuild(f);
+        }}
+        onClose={() => setCandidates(null)}
+      />
       <MarkerEditor
         open={editor.open}
         initial={editor.initial}

@@ -276,7 +276,7 @@ out body geom;"""
     return features
 
 
-def build_route(region, road_name, start_landmark=None, end_landmark=None):
+def build_route(region, road_name, start_landmark=None, end_landmark=None, chain_index=None):
     warnings = []
     g_region = geocode(f"{region}, USA") or geocode(region)
     if not g_region:
@@ -312,9 +312,24 @@ def build_route(region, road_name, start_landmark=None, end_landmark=None):
     chains, gap_warnings = merge_chains(chains)
     warnings.extend(gap_warnings)
     chains.sort(key=chain_len, reverse=True)
-    chain = chains[0]
+
+    sizable = [i for i, c in enumerate(chains)
+               if chain_len(c) >= max(1.0, 0.25 * chain_len(chains[0]))]
+    if chain_index is not None and 0 <= chain_index < len(chains):
+        chain = chains[chain_index]
+    elif len(sizable) > 1:
+        candidates = []
+        for i in sizable[:6]:
+            c = chains[i]
+            names = sorted({w["tags"].get("name") for w in c if w["tags"].get("name")})
+            mid = c[len(c) // 2]["pts"][0]
+            candidates.append({"index": i, "names": names, "length_miles": round(chain_len(c), 1),
+                               "center": {"lat": round(mid[0], 4), "lon": round(mid[1], 4)}})
+        return {"candidates": candidates, "region": region, "road_name": road_name}
+    else:
+        chain = chains[0]
     main_len = chain_len(chain)
-    leftover = sum(chain_len(c) for c in chains[1:])
+    leftover = sum(chain_len(c) for idx, c in enumerate(chains) if c is not chain)
     if leftover > max(1.0, 0.2 * main_len):
         warnings.append(f"Road has disconnected OSM segments ({leftover:.1f} mi not connected). Rendering the longest continuous run ({main_len:.1f} mi).")
 
