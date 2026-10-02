@@ -55,6 +55,14 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - build_desktop.bat (repo root): yarn build + PyInstaller onefile → backend/dist/GuideMapCreator.exe; DESKTOP.md documents build/run; local data in %USERPROFILE%\guide_map_creator.db
 - Verified: cloud mode regression (pages OK) + local mode (projects CRUD, live geocode with SQLite cache). The .exe itself must be built on the user's Windows PC (PyInstaller is not cross-platform)
 
+## Iteration 6 (Jun 2026 — tested 7/7 backend, all frontend flows pass)
+- App icon: backend/icon.ico (PIL-generated map-pin), build_desktop.bat --icon, desktop.py sets Windows console title "Guide Map Creator"
+- Backup/restore: GET /api/projects/export (JSON incl. routes + share tokens), POST /api/projects/import (upsert by id); "Backup all" / "Restore from file" buttons in Saved Projects
+- Share links: POST /api/projects/{id}/share → idempotent token; GET /api/share/{token} → read-only payload; frontend route /share/:token (SharePage.jsx) renders read-only viewer (readOnly prop on StripCanvas disables click/drag); share button per project row copies link
+- Offline banner: navigator.onLine listeners show amber banner; network errors in build give a friendly toast
+- App wrapped in BrowserRouter (/ creator, /share/:token viewer); demo shared project token a3ec29f5cf8f kept as sample
+- Nits noted: /api/share scans projects linearly (fine at this scale); import doesn't validate version field
+
 ## Backlog / Future (P1/P2)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass

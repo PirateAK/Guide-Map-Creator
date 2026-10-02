@@ -1,0 +1,17 @@
+{
+  "summary": "Iteration 5-6 features all pass. Backend: 7/7 pytest cases pass (share token idempotent, GET /api/share/{token} payload, 404 on bad token, export projects JSON with share_token preserved, delete+import restore with same id, share token resolves after restore, 422 on garbage). Frontend: /share/<token> shows read-only badge + 2+ SVG pages + no control-panel; main app Demo build renders; Saved Projects share button copies/shows a /share/ link toast; Backup all downloads guide_map_projects.json; Restore shows 'Projects restored' toast; offline banner appears via context.set_offline(True) and disappears when back online.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iteration4.py", "/app/test_reports/pytest/iteration4.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "GET /api/share/{token} scans db.projects.find() linearly to find token — fine for small sets but add an index on share_token or use a direct find_one({'share_token': token}) for larger data.",
+    "/api/projects/import does not validate payload['version'] or shape beyond pydantic defaults; silently accepts future-version files."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration4.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created and cleaned up TEST_share_proj (backend) and TEST_UI_SHARE (frontend). Used pre-existing shared project token a3ec29f5cf8f for read-only view test.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Run iteration4 tests with: pytest /app/backend/tests/test_iteration4.py -o addopts='-n 0' (pytest.ini forces xdist; must override to serial because fixtures share state across classes). Demo route is cached (~1-2s). Pre-existing shared project token: a3ec29f5cf8f ('Tongass Demo Map') — DO NOT delete."
+}
