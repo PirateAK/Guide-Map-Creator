@@ -1,0 +1,15 @@
+import axios from "axios";
+
+const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+
+export const buildRoute = (payload) => axios.post(`${API}/routes/build`, payload).then((r) => r.data);
+export const fetchPages = (payload) => axios.post(`${API}/pages`, payload).then((r) => r.data);
+export const geocodePlace = (query, region) => axios.post(`${API}/geocode`, { query, region }).then((r) => r.data);
+export const projectPoint = (routeId, lat, lon) =>
+  axios.post(`${API}/routes/${routeId}/project`, { lat, lon }).then((r) => r.data);
+export const exportPdf = (payload) =>
+  axios.post(`${API}/export/pdf`, payload, { responseType: "blob" }).then((r) => r.data);
+export const listProjects = () => axios.get(`${API}/projects`).then((r) => r.data);
+export const saveProject = (payload) => axios.post(`${API}/projects`, payload).then((r) => r.data);
+export const updateProject = (id, payload) => axios.put(`${API}/projects/${id}`, payload).then((r) => r.data);
+export const deleteProject = (id) => axios.delete(`${API}/projects/${id}`).then((r) => r.data);

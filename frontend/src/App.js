@@ -1,0 +1,250 @@
+import React, { useCallback, useEffect, useState } from "react";
+import "@/App.css";
+import { Toaster } from "./components/ui/sonner";
+import { toast } from "sonner";
+import { Button } from "./components/ui/button";
+import { Download, Loader2, Route as RouteIcon, TriangleAlert } from "lucide-react";
+import { ControlPanel } from "./components/ControlPanel";
+import { StripCanvas } from "./components/StripCanvas";
+import { MarkerEditor } from "./components/MarkerEditor";
+import * as api from "./lib/api";
+
+const DEMO = { region: "Ketchikan, Alaska", road_name: "Tongass Highway", start_landmark: "Ketchikan Creek", end_landmark: "" };
+const DEFAULT_SETTINGS = {
+  orientation: "landscape",
+  page_size: "letter",
+  max_pages: 2,
+  toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true },
+};
+const newId = () => Math.random().toString(36).slice(2, 10);
+
+export default function App() {
+  const [form, setForm] = useState({ region: "", road_name: "", start_landmark: "", end_landmark: "" });
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [route, setRoute] = useState(null);
+  const [markers, setMarkers] = useState([]);
+  const [pagesData, setPagesData] = useState(null);
+  const [building, setBuilding] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [editor, setEditor] = useState({ open: false, initial: null });
+  const [projects, setProjects] = useState([]);
+  const [savingProject, setSavingProject] = useState(false);
+
+  useEffect(() => {
+    document.title = "Linear Guide Map Creator";
+    api.listProjects().then(setProjects).catch(() => {});
+  }, []);
+
+  const refreshPages = useCallback(async (routeId, s, mks) => {
+    try {
+      const data = await api.fetchPages({ route_id: routeId, settings: s, markers: mks });
+      setPagesData(data);
+      return data;
+    } catch (e) {
+      if (e.response?.status === 404) return null;
+      toast.error("Preview failed", { description: e.response?.data?.detail || e.message });
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!route) return;
+    const h = setTimeout(() => refreshPages(route.route_id, settings, markers), 250);
+    return () => clearTimeout(h);
+  }, [route, settings, markers, refreshPages]);
+
+  const doBuild = async (f) => {
+    setBuilding(true);
+    try {
+      const r = await api.buildRoute(f);
+      setRoute(r);
+      setMarkers([]);
+      (r.warnings || []).forEach((w) => toast.warning("Data note", { description: w, duration: 7000 }));
+      toast.success(`${r.road_name} built`, { description: `${r.total_miles} miles · mile 0 at ${r.zero_label}` });
+    } catch (e) {
+      toast.error("Could not build route", { description: e.response?.data?.detail || e.message, duration: 9000 });
+    } finally {
+      setBuilding(false);
+    }
+  };
+
+  const onLoadDemo = () => {
+    setForm(DEMO);
+    doBuild(DEMO);
+  };
+
+  const onAddByAddress = async (query) => {
+    try {
+      const geo = await api.geocodePlace(query, form.region);
+      const proj = await api.projectPoint(route.route_id, geo.lat, geo.lon);
+      if (proj.warning) toast.warning("Far from route", { description: proj.warning, duration: 7000 });
+      setEditor({
+        open: true,
+        initial: { mile: proj.mile, offset_miles: proj.offset_miles, mode: proj.offset_miles > 0.15 ? "offline" : "online", label: query },
+      });
+    } catch (e) {
+      toast.error("Place not found", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const clampMile = (m) => Math.max(route.min_mile, Math.min(route.max_mile, m));
+  const onAddByMile = (mile) => setEditor({ open: true, initial: { mile: clampMile(mile) } });
+  const onRouteClick = (mile) => setEditor({ open: true, initial: { mile } });
+  const onEditMarker = (id) => {
+    const m = markers.find((x) => x.id === id);
+    if (m) setEditor({ open: true, initial: m });
+  };
+
+  const onSaveMarker = (m) => {
+    if (m.id) setMarkers(markers.map((x) => (x.id === m.id ? m : x)));
+    else setMarkers([...markers, { ...m, id: newId() }]);
+    setEditor({ open: false, initial: null });
+  };
+  const onDeleteMarker = (id) => {
+    setMarkers(markers.filter((x) => x.id !== id));
+    setEditor({ open: false, initial: null });
+  };
+
+  const onExport = async () => {
+    setExporting(true);
+    try {
+      const blob = await api.exportPdf({ route_id: route.route_id, settings, markers });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${route.road_name.replace(/\s+/g, "_").toLowerCase()}_guide_map.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("PDF downloaded", { description: `${pagesData?.pages.length || ""} vector pages` });
+    } catch (e) {
+      toast.error("Export failed", { description: e.response?.data?.detail || e.message });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const onSaveProject = async (name) => {
+    setSavingProject(true);
+    try {
+      const existing = projects.find((p) => p.name === name);
+      const payload = { name, route_id: route.route_id, params: form, settings, markers };
+      if (existing) await api.updateProject(existing.id, payload);
+      else await api.saveProject(payload);
+      setProjects(await api.listProjects());
+      toast.success(existing ? "Project updated" : "Project saved");
+    } catch (e) {
+      toast.error("Save failed", { description: e.message });
+    } finally {
+      setSavingProject(false);
+    }
+  };
+
+  const onLoadProject = async (p) => {
+    setForm(p.params);
+    setSettings({ ...DEFAULT_SETTINGS, ...p.settings, toggles: { ...DEFAULT_SETTINGS.toggles, ...(p.settings?.toggles || {}) } });
+    setMarkers(p.markers || []);
+    const data = await refreshPages(p.route_id, p.settings || settings, p.markers || []);
+    if (data) {
+      setRoute((r) => ({ ...(r || {}), route_id: p.route_id, road_name: data.road_name, zero_label: data.zero_label, min_mile: -9999, max_mile: 9999, total_miles: 0, pos_direction: "Forward", neg_direction: "Back" }));
+      // rebuild silently to restore full route metadata (cached => fast)
+      setBuilding(true);
+      try {
+        const r = await api.buildRoute(p.params);
+        setRoute(r);
+      } catch {
+        /* keep pages view */
+      } finally {
+        setBuilding(false);
+      }
+      toast.success(`Loaded "${p.name}"`);
+    } else {
+      toast.info("Rebuilding route for this project…");
+      await doBuild(p.params);
+      setMarkers(p.markers || []);
+    }
+  };
+
+  const onDeleteProject = async (id) => {
+    await api.deleteProject(id);
+    setProjects(projects.filter((p) => p.id !== id));
+  };
+
+  return (
+    <div className="h-screen flex flex-col bg-slate-100 text-slate-900">
+      <header className="h-16 shrink-0 bg-white/90 backdrop-blur-md border-b border-slate-200 flex items-center justify-between px-5 z-30">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-blue-600 text-white">
+            <RouteIcon size={19} />
+          </div>
+          <div>
+            <h1 className="font-heading text-base font-extrabold tracking-tight leading-none">Linear Guide Map Creator</h1>
+            <p className="text-[11px] text-slate-500 leading-tight">Subway-style strip maps for US roads · vector PDF</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          {pagesData?.crowded && (
+            <span className="hidden md:flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs text-amber-700" data-testid="crowded-nudge">
+              <TriangleAlert size={13} /> Dense map — consider more pages
+            </span>
+          )}
+          <Button
+            className="bg-red-600 hover:bg-red-700 text-white"
+            data-testid="pdf-export-button"
+            disabled={!route || exporting}
+            onClick={onExport}
+          >
+            {exporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+            Export PDF
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex flex-1 min-h-0">
+        <aside className="w-full lg:w-[420px] xl:w-[440px] shrink-0 border-r border-slate-200 overflow-hidden">
+          <ControlPanel
+            form={form} setForm={setForm}
+            settings={settings} setSettings={setSettings}
+            route={route} building={building}
+            onBuild={() => doBuild(form)} onLoadDemo={onLoadDemo}
+            onAddByAddress={onAddByAddress} onAddByMile={onAddByMile}
+            markers={markers} onEditMarker={onEditMarker} onDeleteMarker={onDeleteMarker}
+            projects={projects} onSaveProject={onSaveProject} onLoadProject={onLoadProject}
+            onDeleteProject={onDeleteProject} savingProject={savingProject}
+          />
+        </aside>
+
+        <main className="flex-1 overflow-auto p-4 lg:p-8">
+          {!pagesData && !building && (
+            <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="empty-state">
+              <div className="h-16 w-16 rounded-full bg-white border border-slate-200 flex items-center justify-center text-blue-600 shadow-sm">
+                <RouteIcon size={28} />
+              </div>
+              <div>
+                <h2 className="font-heading text-lg font-bold text-slate-800">No map yet</h2>
+                <p className="text-sm text-slate-500 max-w-sm mt-1">
+                  Enter a region, road, and start landmark on the left — or load the Tongass Highway (AK-7) demo for an instant two-page map.
+                </p>
+              </div>
+            </div>
+          )}
+          {building && !pagesData && (
+            <div className="h-full flex flex-col items-center justify-center gap-3 text-slate-500" data-testid="building-state">
+              <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
+              <p className="text-sm">Geocoding, querying OpenStreetMap & stitching the road… (can take up to a minute for new areas)</p>
+            </div>
+          )}
+          <StripCanvas pagesData={pagesData} settings={settings} onRouteClick={onRouteClick} onMarkerClick={onEditMarker} />
+        </main>
+      </div>
+
+      <MarkerEditor
+        open={editor.open}
+        initial={editor.initial}
+        onSave={onSaveMarker}
+        onDelete={onDeleteMarker}
+        onClose={() => setEditor({ open: false, initial: null })}
+      />
+      <Toaster position="bottom-right" richColors />
+    </div>
+  );
+}

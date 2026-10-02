@@ -1,0 +1,113 @@
+{
+  "project_name": "Universal Linear Guide Map Creator",
+  "app_type": "saas_app / tool dashboard (two-pane map creator)",
+  "theme": "Light & Clean (Cartographic / Subway Map Print Style)",
+  "typography": {
+    "headings": {
+      "font_family": "Plus Jakarta Sans, Space Grotesk, sans-serif",
+      "h1": "text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900",
+      "h2": "text-xl lg:text-2xl font-bold tracking-tight text-slate-900",
+      "h3": "text-lg font-semibold text-slate-800",
+      "h4": "text-sm font-bold uppercase tracking-wider text-slate-500"
+    },
+    "body": {
+      "font_family": "Inter, system-ui, sans-serif",
+      "standard": "text-sm text-slate-600 leading-relaxed",
+      "small": "text-xs text-slate-500",
+      "mono": "font-mono text-xs tracking-wide text-slate-700"
+    }
+  },
+  "colors": {
+    "background": {
+      "main": "#F8FAFC",
+      "panel": "#FFFFFF",
+      "map_canvas": "#FAFAFA",
+      "grid_lines": "#E2E8F0"
+    },
+    "primary_accents": {
+      "blue": {
+        "primary": "#2563EB",
+        "hover": "#1D4ED8",
+        "light": "#EFF6FF",
+        "border": "#BFDBFE"
+      },
+      "red": {
+        "primary": "#DC2626",
+        "hover": "#B91C1C",
+        "light": "#FEF2F2",
+        "border": "#FECACA"
+      }
+    },
+    "subway_map_palette": {
+      "highway_main": "#2563EB",
+      "intersections": "#DC2626",
+      "streams": "#0284C7",
+      "mile_markers": "#475569",
+      "speed_changes": "#D97706",
+      "assets": "#059669",
+      "off_line_lead": "#94A3B8"
+    },
+    "neutrals": {
+      "border": "#E2E8F0",
+      "border_dark": "#CBD5E1",
+      "text_dark": "#0F172A",
+      "text_muted": "#64748B"
+    }
+  },
+  "layout_architecture": {
+    "type": "Two-Pane Dashboard Layout",
+    "header": {
+      "height": "h-16",
+      "background": "bg-white/90 backdrop-blur-md border-b border-slate-200 z-30",
+      "components": "App Title with cartographic badge, Road Preset Selector, Saved Projects Drawer Trigger, Export PDF Button, Quick Settings"
+    },
+    "left_pane": {
+      "width": "w-full lg:w-[420px] xl:w-[460px] shrink-0",
+      "border": "border-r border-slate-200 bg-white",
+      "sections": [
+        "1. Highway Details & Landmarks Form (Region, Road Name, Start Landmark, End Landmark)",
+        "2. Document & Output Setup (Orientation landscape/portrait, Page Size Letter 8.5x11 / 6x9 trim, Max Page Count, Auto-Split)",
+        "3. Feature Layer Toggles (Mile Markers, Speed-limit changes, Intersections, Stream crossings, Critical assets)",
+        "4. Marker Placement Toolset (Address Geocode, Mile Value, Quick Add Preset)",
+        "5. Saved Projects Management List"
+      ]
+    },
+    "right_pane": {
+      "width": "flex-1 bg-slate-100 p-4 lg:p-6 overflow-auto min-h-[calc(100vh-4rem)] flex flex-col justify-between",
+      "components": [
+        "Interactive SVG Strip Canvas (Zoomable, Panning, Click-on-route to place marker)",
+        "Page Split Preview Overlay (Shows Page 1, Page 2, Page 3 cutlines & page numbers)",
+        "Live Interactive Marker Editor Popover (Icon picker, Label, On-line vs Off-line toggle)",
+        "Auto-Generated Map Legend (Collapsible, dynamic updates based on visible features)"
+      ]
+    }
+  },
+  "visual_enhancers": {
+    "subway_aesthetic": "Bold solid lines (6px-8px stroke) for primary highway, crisp circular station ticks, clean 45-degree angle elbows if bent, vibrant category colors, sharp white inner centers for interchange points.",
+    "print_focus": "Explicit print millimeter / pixel ratios, cut-line indicators, page boundary dividers with shadow overlays, print-safe margins, legend auto-fit.",
+    "border_styles": "1px solid #E2E8F0 for sharp UI frames, drop-shadow-sm for interactive floating toolbars."
+  },
+  "components": {
+    "route_form": "Shadcn Form, Input, Select, Switch, Accordion",
+    "marker_popover": "Shadcn Popover with Icon Selector Grid (lodging, parking, food, viewpoint, star, info, trailhead, fuel), label text field, and position mode switch (On-line / Off-line offset left or right)",
+    "svg_canvas": "Custom React SVG renderer with d3-zoom or transform controls, click coordinates to mile-marker calculation, draggable marker pins",
+    "export_modal": "Shadcn Dialog with PDF preview, page-by-page layout thumb, scale option, vector download button",
+    "auto_legend": "Floating or docked SVG/HTML panel showing icon keys, line styles, speed limit badges, and landmark markers",
+    "toast": "Sonner for status feedback on geocoding, project save, and PDF generation"
+  },
+  "image_urls": {
+    "highway_bg": "https://images.unsplash.com/photo-1530296688540-3a317e00379d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA3MDR8MHwxfHNlYXJjaHwzfHxoaWdod2F5JTIwc2NlbmljJTIwcm9hZCUyMG1hcCUyMGd1aWRlJTIwYm9va3xlbnwwfHx8fDE3OTA5MjA4NjR8MA&ixlib=rb-4.1.0&q=85",
+    "map_reference": "https://images.unsplash.com/photo-1499062918700-389fa905494e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA3MDR8MHwxfHNlYXJjaHwyfHxoaWdod2F5JTIwc2NlbmljJTIwcm9hZCUyMG1hcCUyMGd1aWRlJTIwYm9va3xlbnwwfHx8fDE3OTA5MjA4NjR8MA&ixlib=rb-4.1.0&q=85"
+  },
+  "testing": {
+    "data_testid_convention": "kebab-case, role-based, e.g. data-testid='road-name-input', data-testid='pdf-export-button', data-testid='marker-icon-lodging', data-testid='svg-route-line'"
+  },
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "Ensure high visual quality with clean light theme styling, sharp contrast, and clear cartographic visual hierarchy.",
+    "Use blue (#2563EB) and red (#DC2626) as primary accent colors across buttons, active tab indicators, headers, and route feature highlights.",
+    "Ensure all interactive SVG elements include clear hover states, click targets, and tooltips.",
+    "Add data-testid attributes to all form controls, buttons, toggles, map markers, popover items, and export triggers.",
+    "Ensure Popovers and Dropdowns have non-transparent solid/glass backgrounds with proper z-index layering.",
+    "Verify PDF export functionality uses browser print / jsPDF / html2canvas or pure SVG vector page splitting so exported PDF matches the preview auto-split."
+  ]
+}

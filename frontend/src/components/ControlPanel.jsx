@@ -1,0 +1,214 @@
+import React, { useState } from "react";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+import { Button } from "./ui/button";
+import { Switch } from "./ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion";
+import { Separator } from "./ui/separator";
+import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save } from "lucide-react";
+import { ICON_LABELS } from "../lib/mapTheme";
+
+const TOGGLE_DEFS = [
+  ["mile_markers", "Mile markers"],
+  ["speed_limits", "Speed-limit changes"],
+  ["intersections", "Intersections"],
+  ["major_only", "Major roads only"],
+  ["streams", "Stream / river crossings"],
+  ["assets", "Airports, hospitals, parks"],
+];
+
+export const ControlPanel = ({
+  form, setForm, settings, setSettings, route, building,
+  onBuild, onLoadDemo, onAddByAddress, onAddByMile,
+  markers, onEditMarker, onDeleteMarker,
+  projects, onSaveProject, onLoadProject, onDeleteProject, savingProject,
+}) => {
+  const [address, setAddress] = useState("");
+  const [mileVal, setMileVal] = useState("");
+  const [mileDir, setMileDir] = useState("pos");
+  const [projectName, setProjectName] = useState("");
+  const [addrBusy, setAddrBusy] = useState(false);
+
+  const hasNeg = route && route.min_mile < -0.1;
+
+  return (
+    <div className="flex h-full flex-col overflow-y-auto bg-white" data-testid="control-panel">
+      <div className="p-5 space-y-4">
+        <div>
+          <h2 className="font-heading text-lg font-bold text-slate-900">Route</h2>
+          <p className="text-xs text-slate-500">Single US road, mile zero at your start landmark.</p>
+        </div>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="region">Region (city, state)</Label>
+            <Input id="region" data-testid="region-input" placeholder="Ketchikan, Alaska" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="road">Road name</Label>
+            <Input id="road" data-testid="road-name-input" placeholder="Tongass Highway" value={form.road_name} onChange={(e) => setForm({ ...form, road_name: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="start">Start landmark (mile 0)</Label>
+              <Input id="start" data-testid="start-landmark-input" placeholder="Ketchikan Creek" value={form.start_landmark} onChange={(e) => setForm({ ...form, start_landmark: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="end">End landmark (optional)</Label>
+              <Input id="end" data-testid="end-landmark-input" placeholder="Leave blank = full road" value={form.end_landmark} onChange={(e) => setForm({ ...form, end_landmark: e.target.value })} />
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button className="flex-1 bg-blue-600 hover:bg-blue-700 text-white" data-testid="build-route-btn" disabled={building || !form.region || !form.road_name} onClick={onBuild}>
+              {building ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
+              {building ? "Building…" : "Build Map"}
+            </Button>
+            <Button variant="outline" data-testid="load-demo-btn" onClick={onLoadDemo} disabled={building}>
+              Demo: AK-7
+            </Button>
+          </div>
+        </div>
+
+        <Separator />
+
+        <Accordion type="multiple" defaultValue={["output", "layers"]} className="w-full">
+          <AccordionItem value="output">
+            <AccordionTrigger className="text-sm font-semibold text-slate-800">Document & Output</AccordionTrigger>
+            <AccordionContent className="space-y-3 pt-1">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Orientation</Label>
+                  <Select value={settings.orientation} onValueChange={(v) => setSettings({ ...settings, orientation: v })}>
+                    <SelectTrigger data-testid="orientation-select"><SelectValue /></SelectTrigger>
+                    <SelectContent className="bg-white">
+                      <SelectItem value="landscape">Landscape</SelectItem>
+                      <SelectItem value="portrait">Portrait</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Page size</Label>
+                  <Select value={settings.page_size} onValueChange={(v) => setSettings({ ...settings, page_size: v })}>
+                    <SelectTrigger data-testid="page-size-select"><SelectValue /></SelectTrigger>
+                    <SelectContent className="bg-white">
+                      <SelectItem value="letter">Letter 8.5 × 11</SelectItem>
+                      <SelectItem value="book">Guide book 6 × 9</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="maxpages">Max page count</Label>
+                <Input id="maxpages" data-testid="max-pages-input" type="number" min="1" max="12" value={settings.max_pages}
+                  onChange={(e) => setSettings({ ...settings, max_pages: Math.max(1, Math.min(12, parseInt(e.target.value) || 2)) })} />
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+
+          <AccordionItem value="layers">
+            <AccordionTrigger className="text-sm font-semibold text-slate-800">Feature Layers</AccordionTrigger>
+            <AccordionContent className="space-y-2.5 pt-1">
+              {TOGGLE_DEFS.map(([key, label]) => (
+                <div key={key} className={`flex items-center justify-between ${key === "major_only" ? "pl-4" : ""}`}>
+                  <span className="text-sm text-slate-700">{label}</span>
+                  <Switch
+                    data-testid={`toggle-${key}`}
+                    checked={settings.toggles[key]}
+                    disabled={key === "major_only" && !settings.toggles.intersections}
+                    onCheckedChange={(v) => setSettings({ ...settings, toggles: { ...settings.toggles, [key]: v } })}
+                  />
+                </div>
+              ))}
+            </AccordionContent>
+          </AccordionItem>
+
+          <AccordionItem value="markers">
+            <AccordionTrigger className="text-sm font-semibold text-slate-800">
+              Custom Markers {markers.length > 0 && <span className="ml-1 rounded-full bg-amber-100 px-2 text-xs text-amber-700">{markers.length}</span>}
+            </AccordionTrigger>
+            <AccordionContent className="space-y-3 pt-1">
+              {!route && <p className="text-xs text-slate-500">Build a route first, then click the route line in the preview — or add by address / mile below.</p>}
+              {route && (
+                <>
+                  <p className="text-xs text-slate-500 flex items-center gap-1"><MapPin size={12} /> Tip: click anywhere on the route line in the preview.</p>
+                  <div className="space-y-1.5">
+                    <Label>By address / place name</Label>
+                    <div className="flex gap-2">
+                      <Input data-testid="marker-address-input" placeholder="e.g. Creek Street, Ketchikan" value={address} onChange={(e) => setAddress(e.target.value)} />
+                      <Button variant="outline" size="icon" data-testid="marker-address-btn" disabled={!address || addrBusy}
+                        onClick={async () => { setAddrBusy(true); await onAddByAddress(address); setAddrBusy(false); }}>
+                        {addrBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>By mile value</Label>
+                    <div className="flex gap-2">
+                      <Input data-testid="marker-mile-value-input" type="number" step="0.1" min="0" placeholder="3.2" value={mileVal} onChange={(e) => setMileVal(e.target.value)} />
+                      {hasNeg && (
+                        <Select value={mileDir} onValueChange={setMileDir}>
+                          <SelectTrigger className="w-40" data-testid="marker-mile-dir-select"><SelectValue /></SelectTrigger>
+                          <SelectContent className="bg-white">
+                            <SelectItem value="pos">{route.pos_direction || "Forward"}</SelectItem>
+                            <SelectItem value="neg">{route.neg_direction || "Back"}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
+                      <Button variant="outline" size="icon" data-testid="marker-mile-btn" disabled={mileVal === ""}
+                        onClick={() => onAddByMile(parseFloat(mileVal) * (hasNeg && mileDir === "neg" ? -1 : 1))}>
+                        <Milestone className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  {markers.length > 0 && (
+                    <div className="space-y-1.5">
+                      {markers.map((m) => (
+                        <div key={m.id} className="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-1.5 text-sm" data-testid={`marker-row-${m.id}`}>
+                          <button className="text-left flex-1 hover:text-blue-700" data-testid={`marker-edit-${m.id}`} onClick={() => onEditMarker(m.id)}>
+                            <span className="font-medium text-slate-800">{m.label || ICON_LABELS[m.icon]}</span>
+                            <span className="ml-2 text-xs text-slate-500">mi {Math.abs(m.mile).toFixed(1)}{m.mile < 0 ? " (back)" : ""} · {m.mode === "offline" ? "off-line" : "on-line"}</span>
+                          </button>
+                          <button className="text-slate-400 hover:text-red-600" data-testid={`marker-delete-${m.id}`} onClick={() => onDeleteMarker(m.id)}>
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </AccordionContent>
+          </AccordionItem>
+
+          <AccordionItem value="projects">
+            <AccordionTrigger className="text-sm font-semibold text-slate-800">Saved Projects</AccordionTrigger>
+            <AccordionContent className="space-y-3 pt-1">
+              {route && (
+                <div className="flex gap-2">
+                  <Input data-testid="project-name-input" placeholder="Project name" value={projectName} onChange={(e) => setProjectName(e.target.value)} />
+                  <Button variant="outline" size="icon" data-testid="project-save-btn" disabled={!projectName || savingProject}
+                    onClick={async () => { await onSaveProject(projectName); setProjectName(""); }}>
+                    {savingProject ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  </Button>
+                </div>
+              )}
+              {projects.length === 0 && <p className="text-xs text-slate-500">No saved projects yet.</p>}
+              {projects.map((p) => (
+                <div key={p.id} className="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-1.5 text-sm" data-testid={`project-row-${p.id}`}>
+                  <button className="text-left flex-1 hover:text-blue-700 flex items-center gap-1.5" data-testid={`project-load-${p.id}`} onClick={() => onLoadProject(p)}>
+                    <FolderOpen size={14} className="text-slate-400" />
+                    <span className="font-medium text-slate-800">{p.name}</span>
+                    <span className="text-xs text-slate-500">{p.markers.length} markers</span>
+                  </button>
+                  <button className="text-slate-400 hover:text-red-600" data-testid={`project-delete-${p.id}`} onClick={() => onDeleteProject(p.id)}>
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      </div>
+    </div>
+  );
+};

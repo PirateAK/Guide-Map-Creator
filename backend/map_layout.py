@@ -1,0 +1,140 @@
+import math
+
+COLORS = {
+    "line": "#36454F",
+    "mile_marker": "#64748B",
+    "speed": "#DC2626",
+    "intersection": "#2563EB",
+    "stream": "#0284C7",
+    "asset": "#059669",
+    "marker": "#D97706",
+}
+
+ICON_GLYPH = {
+    "lodging": "L", "parking": "P", "food": "F", "viewpoint": "V",
+    "star": "\u2605", "info": "i", "trailhead": "T", "fuel": "G",
+}
+
+
+def compute_pages(route, max_pages=2):
+    """Pages never cross mile 0. Negative (from start landmark) pages first, descending from 0."""
+    min_m, max_m = route["min_mile"], route["max_mile"]
+    span_neg = max(0.0, -min_m)
+    span_pos = max(0.0, max_m)
+    total = span_neg + span_pos
+    if total <= 0:
+        return []
+    max_pages = max(1, min(12, int(max_pages or 2)))
+    if span_neg > 0.2 and span_pos > 0.2:
+        max_pages = max(2, max_pages)
+        neg_pages = max(1, round(max_pages * span_neg / total))
+        pos_pages = max(1, max_pages - neg_pages)
+    elif span_neg > 0.2:
+        neg_pages, pos_pages = max_pages, 0
+    else:
+        neg_pages, pos_pages = 0, max_pages
+
+    neg_block, pos_block = [], []
+    if neg_pages:
+        per = span_neg / neg_pages
+        for i in range(neg_pages):
+            neg_block.append({
+                "direction": route.get("neg_direction") or "Outbound",
+                "start_mile": -i * per,
+                "end_mile": -(i + 1) * per,
+            })
+    if pos_pages:
+        per = span_pos / pos_pages
+        for i in range(pos_pages):
+            pos_block.append({
+                "direction": route.get("pos_direction") or "Outbound",
+                "start_mile": i * per,
+                "end_mile": (i + 1) * per,
+            })
+    # south/west-bound pages lead (guidebook convention: Page 1 Southbound, Page 2 Northbound)
+    if neg_block and pos_block and pos_block[0]["direction"] in ("Southbound", "Westbound"):
+        pages = pos_block + neg_block
+    else:
+        pages = neg_block + pos_block
+    for idx, p in enumerate(pages):
+        p["page_num"] = idx + 1
+        p["span"] = abs(p["end_mile"] - p["start_mile"])
+    return pages
+
+
+def layout_labels(items, horizontal=True):
+    """Width-aware lane stacking per side. Mutates items adding 'lane'. Returns crowded flag."""
+    crowded = False
+    lanes_end = {"above": [], "below": []}
+    for it in sorted(items, key=lambda x: x["t"]):
+        w = max(0.035, 0.0054 * len(str(it.get("label", "")))) if horizontal else 0.03
+        it["w"] = round(w, 4)
+        ends = lanes_end[it["side"]]
+        placed = False
+        for lane_i, last_end in enumerate(ends):
+            if it["t"] - w / 2 >= last_end + 0.006:
+                it["lane"] = lane_i
+                ends[lane_i] = it["t"] + w / 2
+                placed = True
+                break
+        if not placed:
+            it["lane"] = len(ends)
+            ends.append(it["t"] + w / 2)
+            if it["lane"] > 3:
+                crowded = True
+    return crowded
+
+
+def page_items(route, page, settings, markers):
+    """All renderable items on a page with normalized t in [0,1]."""
+    s, e = page["start_mile"], page["end_mile"]
+    lo, hi = min(s, e), max(s, e)
+    span = hi - lo or 1.0
+    toggles = settings.get("toggles", {})
+
+    def t_of(mile):
+        return (mile - s) / (e - s)
+
+    items = []
+    if toggles.get("mile_markers", True):
+        step = 1 if span <= 20 else (2 if span <= 45 else 5)
+        m = math.ceil(lo)
+        while m <= math.floor(hi):
+            if lo - 0.01 <= m <= hi + 0.01:
+                items.append({"kind": "mile_marker", "t": t_of(m), "mile": m,
+                              "label": f"MI {abs(m):g}", "side": "below"})
+            m += step
+    for f in route.get("features", []):
+        if not (lo - 0.02 <= f["mile"] <= hi + 0.02):
+            continue
+        if f["type"] == "intersection":
+            if not toggles.get("intersections", True):
+                continue
+            if toggles.get("major_only", False) and not f.get("major"):
+                continue
+            items.append({"kind": "intersection", "t": t_of(f["mile"]), "mile": f["mile"],
+                          "label": f["label"], "side": "above", "major": f.get("major", False)})
+        elif f["type"] == "stream" and toggles.get("streams", True):
+            items.append({"kind": "stream", "t": t_of(f["mile"]), "mile": f["mile"],
+                          "label": f["label"], "side": "above"})
+        elif f["type"] == "speed" and toggles.get("speed_limits", True):
+            items.append({"kind": "speed", "t": t_of(f["mile"]), "mile": f["mile"],
+                          "label": f["label"], "side": "below"})
+        elif f["type"] == "asset" and toggles.get("assets", True):
+            items.append({"kind": "asset", "t": t_of(f["mile"]), "mile": f["mile"],
+                          "label": f["label"], "subtype": f.get("subtype"),
+                          "offset_miles": f.get("offset_miles", 0), "side": "above"})
+    for mk in markers or []:
+        if not (lo - 0.02 <= mk["mile"] <= hi + 0.02):
+            continue
+        items.append({"kind": "marker", "marker_id": mk.get("id"), "t": t_of(mk["mile"]), "mile": mk["mile"],
+                      "label": mk.get("label") or mk.get("icon", "POI"),
+                      "icon": mk.get("icon", "star"), "mode": mk.get("mode", "online"),
+                      "offset_miles": mk.get("offset_miles", 0), "side": mk.get("side", "above")})
+    # zero point
+    if lo <= 0 <= hi:
+        items.append({"kind": "zero", "t": t_of(0), "mile": 0,
+                      "label": route.get("zero_label", "Start"), "side": "above"})
+    horizontal = settings.get("orientation", "landscape") == "landscape"
+    crowded = layout_labels(items, horizontal)
+    return items, crowded
