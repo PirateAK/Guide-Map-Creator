@@ -6,7 +6,8 @@ import { Switch } from "./ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion";
 import { Separator } from "./ui/separator";
-import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save } from "lucide-react";
+import { Checkbox } from "./ui/checkbox";
+import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen } from "lucide-react";
 import { ICON_LABELS } from "../lib/mapTheme";
 
 const TOGGLE_DEFS = [
@@ -16,6 +17,13 @@ const TOGGLE_DEFS = [
   ["major_only", "Major roads only"],
   ["streams", "Stream / river crossings"],
   ["assets", "Airports, hospitals, parks"],
+  ["elevation", "Elevation profile"],
+];
+
+const THEME_OPTIONS = [
+  ["classic", "Classic"],
+  ["high_contrast", "High contrast"],
+  ["muted", "Muted"],
 ];
 
 export const ControlPanel = ({
@@ -23,12 +31,15 @@ export const ControlPanel = ({
   onBuild, onLoadDemo, onAddByAddress, onAddByMile,
   markers, onEditMarker, onDeleteMarker,
   projects, onSaveProject, onLoadProject, onDeleteProject, savingProject,
+  onBatchExport, batchExporting,
 }) => {
   const [address, setAddress] = useState("");
   const [mileVal, setMileVal] = useState("");
   const [mileDir, setMileDir] = useState("pos");
   const [projectName, setProjectName] = useState("");
   const [addrBusy, setAddrBusy] = useState(false);
+  const [selected, setSelected] = useState([]);
+  const [bookTitle, setBookTitle] = useState("");
 
   const hasNeg = route && route.min_mile < -0.1;
 
@@ -103,6 +114,17 @@ export const ControlPanel = ({
                 <Label htmlFor="maxpages">Max page count</Label>
                 <Input id="maxpages" data-testid="max-pages-input" type="number" min="1" max="12" value={settings.max_pages}
                   onChange={(e) => setSettings({ ...settings, max_pages: Math.max(1, Math.min(12, parseInt(e.target.value) || 2)) })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Color theme</Label>
+                <Select value={settings.theme || "classic"} onValueChange={(v) => setSettings({ ...settings, theme: v })}>
+                  <SelectTrigger data-testid="theme-select"><SelectValue /></SelectTrigger>
+                  <SelectContent className="bg-white">
+                    {THEME_OPTIONS.map(([val, label]) => (
+                      <SelectItem key={val} value={val}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-slate-700">PDF cover page</span>
@@ -205,6 +227,12 @@ export const ControlPanel = ({
               {projects.length === 0 && <p className="text-xs text-slate-500">No saved projects yet.</p>}
               {projects.map((p) => (
                 <div key={p.id} className="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-1.5 text-sm" data-testid={`project-row-${p.id}`}>
+                  <Checkbox
+                    data-testid={`project-select-${p.id}`}
+                    className="mr-2"
+                    checked={selected.includes(p.id)}
+                    onCheckedChange={(v) => setSelected(v ? [...selected, p.id] : selected.filter((x) => x !== p.id))}
+                  />
                   <button className="text-left flex-1 hover:text-blue-700 flex items-center gap-1.5" data-testid={`project-load-${p.id}`} onClick={() => onLoadProject(p)}>
                     <FolderOpen size={14} className="text-slate-400" />
                     <span className="font-medium text-slate-800">{p.name}</span>
@@ -215,6 +243,22 @@ export const ControlPanel = ({
                   </button>
                 </div>
               ))}
+              {projects.length > 1 && (
+                <div className="space-y-2 rounded-md border border-dashed border-slate-300 p-2.5">
+                  <p className="text-xs font-semibold text-slate-600 flex items-center gap-1.5"><BookOpen size={13} /> Combined guide book</p>
+                  <Input data-testid="book-title-input" placeholder="Book title (optional)" value={bookTitle} onChange={(e) => setBookTitle(e.target.value)} />
+                  <Button
+                    variant="outline"
+                    className="w-full border-blue-300 text-blue-700 hover:bg-blue-50"
+                    data-testid="batch-export-btn"
+                    disabled={selected.length < 1 || batchExporting}
+                    onClick={() => onBatchExport(selected, bookTitle || "Guide Book")}
+                  >
+                    {batchExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BookOpen className="mr-2 h-4 w-4" />}
+                    Export {selected.length || ""} selected as book PDF
+                  </Button>
+                </div>
+              )}
             </AccordionContent>
           </AccordionItem>
         </Accordion>

@@ -180,6 +180,36 @@ def _parse_mph(val):
     return int(m.group(1)) if m else None
 
 
+def fetch_elevations(pts, cum, zero_mile, min_mile, max_mile, n=90):
+    import hashlib
+    import json as _json
+
+    import requests
+
+    from overpass_client import geocode_col
+
+    idxs = [round(i * (len(pts) - 1) / (n - 1)) for i in range(min(n, len(pts)))]
+    idxs = sorted(set(idxs))
+    lats = ",".join(f"{pts[i][0]:.5f}" for i in idxs)
+    lons = ",".join(f"{pts[i][1]:.5f}" for i in idxs)
+    key = hashlib.sha256(("elev:" + lats + lons).encode()).hexdigest()
+    hit = geocode_col.find_one({"_id": key})
+    if hit:
+        elev = _json.loads(hit["result"])
+    else:
+        r = requests.get("https://api.open-meteo.com/v1/elevation",
+                         params={"latitude": lats, "longitude": lons}, timeout=20)
+        r.raise_for_status()
+        elev = r.json()["elevation"]
+        geocode_col.replace_one({"_id": key}, {"_id": key, "result": _json.dumps(elev)}, upsert=True)
+    out = []
+    for k, i in enumerate(idxs):
+        mile = round(cum[i] - zero_mile, 3)
+        if min_mile - 0.5 <= mile <= max_mile + 0.5:
+            out.append({"mile": mile, "ft": round(elev[k] * 3.28084)})
+    return out
+
+
 def extract_features(pts, cum, node_ids, spans, route_names, bbox):
     bb = f"({bbox[0]:.4f},{bbox[1]:.4f},{bbox[2]:.4f},{bbox[3]:.4f})"
     q = f"""[out:json][timeout:90];
@@ -420,6 +450,12 @@ def build_route(region, road_name, start_landmark=None, end_landmark=None, chain
     polyline = [{"lat": round(pts[i][0], 6), "lon": round(pts[i][1], 6), "mile": round(cum[i] - zero_mile, 3)}
                 for i in range(0, len(pts), sample_step)]
 
+    elevations = []
+    try:
+        elevations = fetch_elevations(pts, cum, zero_mile, min_mile, max_mile)
+    except Exception:
+        warnings.append("Elevation data unavailable for this route.")
+
     return {
         "road_name": display_name,
         "query_road_name": road_name,
@@ -433,5 +469,6 @@ def build_route(region, road_name, start_landmark=None, end_landmark=None, chain
         "pos_direction": pos_dir,
         "features": rel_features,
         "polyline": polyline,
+        "elevations": elevations,
         "warnings": warnings,
     }

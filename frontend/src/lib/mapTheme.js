@@ -6,7 +6,34 @@ export const COLORS = {
   stream: "#0284C7",
   asset: "#059669",
   marker: "#D97706",
+  marker_label: "#92400E",
 };
+
+export const THEMES = {
+  classic: COLORS,
+  high_contrast: {
+    line: "#000000",
+    mile_marker: "#1F2937",
+    speed: "#C1121F",
+    intersection: "#1D3FBF",
+    stream: "#055A8C",
+    asset: "#03612C",
+    marker: "#9A3412",
+    marker_label: "#7C2D12",
+  },
+  muted: {
+    line: "#57534E",
+    mile_marker: "#A8A29E",
+    speed: "#C97B63",
+    intersection: "#7C96AB",
+    stream: "#8FB8C8",
+    asset: "#8FAE8B",
+    marker: "#C9A227",
+    marker_label: "#8A6D1A",
+  },
+};
+
+export const getTheme = (name) => THEMES[name] || COLORS;
 
 export const ICON_GLYPH = {
   lodging: "L",
@@ -32,11 +59,13 @@ export const ICON_LABELS = {
 
 export const ASSET_GLYPH = { hospital: "H", airport: "A", park: "P" };
 
-export const LEGEND_ENTRIES = [
-  [COLORS.mile_marker, "Mile Markers"],
-  [COLORS.speed, "MPH Changes"],
-  [COLORS.intersection, "Named Roads / Intersections"],
-  [COLORS.stream, "Water Crossings"],
-  [COLORS.asset, "Airports / Hospitals / Parks"],
-  [COLORS.marker, "Custom Markers"],
+export const legendEntries = (C) => [
+  [C.mile_marker, "Mile Markers"],
+  [C.speed, "MPH Changes"],
+  [C.intersection, "Named Roads / Intersections"],
+  [C.stream, "Water Crossings"],
+  [C.asset, "Airports / Hospitals / Parks"],
+  [C.marker, "Custom Markers"],
 ];
+
+export const LEGEND_ENTRIES = legendEntries(COLORS);

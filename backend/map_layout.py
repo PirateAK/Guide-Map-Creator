@@ -8,7 +8,43 @@ COLORS = {
     "stream": "#0284C7",
     "asset": "#059669",
     "marker": "#D97706",
+    "marker_label": "#92400E",
 }
+
+THEMES = {
+    "classic": COLORS,
+    "high_contrast": {
+        "line": "#000000",
+        "mile_marker": "#1F2937",
+        "speed": "#C1121F",
+        "intersection": "#1D3FBF",
+        "stream": "#055A8C",
+        "asset": "#03612C",
+        "marker": "#9A3412",
+        "marker_label": "#7C2D12",
+    },
+    "muted": {
+        "line": "#57534E",
+        "mile_marker": "#A8A29E",
+        "speed": "#C97B63",
+        "intersection": "#7C96AB",
+        "stream": "#8FB8C8",
+        "asset": "#8FAE8B",
+        "marker": "#C9A227",
+        "marker_label": "#8A6D1A",
+    },
+}
+
+
+def get_theme(name):
+    return THEMES.get(name, COLORS)
+
+
+SUPS = "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079"
+
+
+def _sup(n):
+    return "".join(SUPS[int(d)] for d in str(n))
 
 ICON_GLYPH = {
     "lodging": "L", "parking": "P", "food": "F", "viewpoint": "V",
@@ -130,11 +166,45 @@ def page_items(route, page, settings, markers):
         items.append({"kind": "marker", "marker_id": mk.get("id"), "t": t_of(mk["mile"]), "mile": mk["mile"],
                       "label": mk.get("label") or mk.get("icon", "POI"),
                       "icon": mk.get("icon", "star"), "mode": mk.get("mode", "online"),
+                      "note": (mk.get("note") or "").strip(),
                       "offset_miles": mk.get("offset_miles", 0), "side": mk.get("side", "above")})
     # zero point
     if lo <= 0 <= hi:
         items.append({"kind": "zero", "t": t_of(0), "mile": 0,
                       "label": route.get("zero_label", "Start"), "side": "above"})
+
+    # footnote numbering for markers with notes
+    footnotes = []
+    for it in sorted([i for i in items if i["kind"] == "marker" and i.get("note")], key=lambda x: x["t"]):
+        num = len(footnotes) + 1
+        footnotes.append({"num": num, "label": it["label"], "note": it["note"][:140]})
+        it["label"] = f"{it['label']}{_sup(num)}"
+
     horizontal = settings.get("orientation", "landscape") == "landscape"
     crowded = layout_labels(items, horizontal)
-    return items, crowded
+    return items, crowded, footnotes
+
+
+def page_elevation(route, page):
+    elevs = route.get("elevations") or []
+    if len(elevs) < 2:
+        return None
+    s, e = page["start_mile"], page["end_mile"]
+    lo, hi = min(s, e), max(s, e)
+    pts = [p for p in elevs if lo - 0.5 <= p["mile"] <= hi + 0.5]
+    if len(pts) < 2:
+        return None
+    out = sorted(
+        [{"t": max(0.0, min(1.0, (p["mile"] - s) / (e - s))), "ft": p["ft"]} for p in pts],
+        key=lambda x: x["t"],
+    )
+    fts = [p["ft"] for p in out]
+    return {"points": out, "min_ft": min(fts), "max_ft": max(fts)}
+
+
+def build_page(route, page, settings, markers):
+    items, crowded, footnotes = page_items(route, page, settings, markers)
+    elevation = None
+    if settings.get("toggles", {}).get("elevation", True):
+        elevation = page_elevation(route, page)
+    return {**page, "items": items, "crowded": crowded, "footnotes": footnotes, "elevation": elevation}

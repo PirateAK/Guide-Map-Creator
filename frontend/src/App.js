@@ -16,7 +16,8 @@ const DEFAULT_SETTINGS = {
   page_size: "letter",
   max_pages: 2,
   include_cover: true,
-  toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true },
+  theme: "classic",
+  toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true, elevation: true },
 };
 const newId = () => Math.random().toString(36).slice(2, 10);
 
@@ -32,6 +33,7 @@ export default function App() {
   const [editor, setEditor] = useState({ open: false, initial: null });
   const [projects, setProjects] = useState([]);
   const [savingProject, setSavingProject] = useState(false);
+  const [batchExporting, setBatchExporting] = useState(false);
   const [candidates, setCandidates] = useState(null);
 
   useEffect(() => {
@@ -201,6 +203,28 @@ export default function App() {
     }
   };
 
+  const onBatchExport = async (projectIds, title) => {
+    setBatchExporting(true);
+    try {
+      const blob = await api.exportBatch({ project_ids: projectIds, title });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${title.replace(/\s+/g, "_").toLowerCase()}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Guide book downloaded", { description: `${projectIds.length} project${projectIds.length > 1 ? "s" : ""} combined` });
+    } catch (e) {
+      let detail = e.message;
+      if (e.response?.data instanceof Blob) {
+        try { detail = JSON.parse(await e.response.data.text()).detail; } catch { /* keep */ }
+      }
+      toast.error("Book export failed", { description: detail, duration: 8000 });
+    } finally {
+      setBatchExporting(false);
+    }
+  };
+
   const onDeleteProject = async (id) => {
     await api.deleteProject(id);
     setProjects(projects.filter((p) => p.id !== id));
@@ -257,6 +281,7 @@ export default function App() {
             markers={markers} onEditMarker={onEditMarker} onDeleteMarker={onDeleteMarker}
             projects={projects} onSaveProject={onSaveProject} onLoadProject={onLoadProject}
             onDeleteProject={onDeleteProject} savingProject={savingProject}
+            onBatchExport={onBatchExport} batchExporting={batchExporting}
           />
         </aside>
 

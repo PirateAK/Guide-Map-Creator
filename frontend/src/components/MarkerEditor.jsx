@@ -4,6 +4,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Switch } from "./ui/switch";
+import { Textarea } from "./ui/textarea";
 import { BedDouble, SquareParking, UtensilsCrossed, Mountain, Star, Info, Signpost, Fuel, Trash2 } from "lucide-react";
 import { ICON_LABELS } from "../lib/mapTheme";
 
@@ -30,6 +31,7 @@ export const MarkerEditor = ({ open, initial, onSave, onDelete, onClose }) => {
         mode: initial.mode || "online",
         side: initial.side || "above",
         offset_miles: initial.offset_miles ?? 0.3,
+        note: initial.note || "",
       });
     }
   }, [open, initial]);
@@ -104,6 +106,17 @@ export const MarkerEditor = ({ open, initial, onSave, onDelete, onClose }) => {
                 </button>
               </div>
             </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="marker-note">Note (printed as numbered footnote)</Label>
+            <Textarea
+              id="marker-note"
+              data-testid="marker-note-input"
+              rows={2}
+              placeholder="Optional — e.g. 'Cash only, open May–Sept'"
+              value={form.note}
+              onChange={(e) => setForm({ ...form, note: e.target.value })}
+            />
           </div>
           <div className="flex items-center justify-between rounded-md border border-slate-200 p-3">
             <div>

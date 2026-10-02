@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { COLORS, ICON_GLYPH, ASSET_GLYPH, LEGEND_ENTRIES } from "../lib/mapTheme";
+import { ICON_GLYPH, ASSET_GLYPH, getTheme, legendEntries } from "../lib/mapTheme";
 
 const PAGE_IN = { letter: [8.5, 11], book: [6, 9], tabloid: [11, 17], archd: [24, 36] };
 
@@ -20,6 +20,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   const { W, H, landscape } = dims(settings);
   const aspect = W / H;
   const sc = Math.max(1, Math.min(W, H) / 850);
+  const C = getTheme(settings.theme);
   const FSc = (pt) => FS(pt) * sc;
 
   const xy = (t, u) => {
@@ -72,6 +73,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   const [x0, y0] = xy(0, 0);
   const [x1, y1] = xy(1, 0);
   const els = [];
+  const markerEls = [];
 
   const textAnchor = (sgn) => (landscape ? "middle" : sgn > 0 ? "start" : "end");
   const dyFor = (sgn) => (landscape ? (sgn > 0 ? "0" : "0.8em") : "0.35em");
@@ -91,9 +93,9 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
     };
 
     if (it.kind === "mile_marker") {
-      els.push(perp(-0.012, 0.012, COLORS.mile_marker, null, 1.6));
+      els.push(perp(-0.012, 0.012, C.mile_marker, null, 1.6));
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FSc(6)} fill={COLORS.mile_marker} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(6)} fill={C.mile_marker} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -101,8 +103,8 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
     }
     if (it.kind === "zero") {
       const [px, py] = xy(t, 0);
-      els.push(perp(0, uLab * 0.82, COLORS.line, null, 1.2));
-      els.push(<circle key={`${key}-c`} cx={px} cy={py} r={9 * sc} fill="white" stroke={COLORS.line} strokeWidth={3 * sc} />);
+      els.push(perp(0, uLab * 0.82, C.line, null, 1.2));
+      els.push(<circle key={`${key}-c`} cx={px} cy={py} r={9 * sc} fill="white" stroke={C.line} strokeWidth={3 * sc} />);
       els.push(
         <text key={key} x={lx} y={ly} fontSize={FSc(8.5)} fontWeight="700" fill="#0F172A" textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
@@ -111,7 +113,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       return;
     }
     if (it.kind === "intersection") {
-      const c = COLORS.intersection;
+      const c = C.intersection;
       const [px, py] = xy(t, 0);
       els.push(perp(0.012, uLab * 0.88, c, null, 0.8));
       els.push(<circle key={`${key}-c`} cx={px} cy={py} r={(it.major ? 6 : 4.2) * sc} fill="white" stroke={c} strokeWidth={2.2 * sc} />);
@@ -123,7 +125,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       return;
     }
     if (it.kind === "stream") {
-      const c = COLORS.stream;
+      const c = C.stream;
       const [px, py] = xy(t, 0);
       els.push(perp(0.012, uLab * 0.88, c, "3,3", 0.8));
       els.push(<rect key={`${key}-c`} x={px - 4 * sc} y={py - 4 * sc} width={8 * sc} height={8 * sc} transform={`rotate(45 ${px} ${py})`} fill={c} stroke="white" strokeWidth={1} />);
@@ -135,7 +137,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       return;
     }
     if (it.kind === "speed") {
-      const c = COLORS.speed;
+      const c = C.speed;
       const [px, py] = xy(t, 0);
       els.push(perp(-0.012, uLab * 0.88, c, null, 0.8));
       els.push(<rect key={`${key}-c`} x={px - 4.5 * sc} y={py - 4.5 * sc} width={9 * sc} height={9 * sc} fill={c} stroke="white" strokeWidth={1} />);
@@ -147,7 +149,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       return;
     }
     if (it.kind === "asset") {
-      const c = COLORS.asset;
+      const c = C.asset;
       const off = Math.min(it.offset_miles || 0, 1.0);
       const uPt = off > 0.05 ? sgn * (0.02 + off * 0.035) : 0;
       const [px, py] = xy(t, uPt);
@@ -167,14 +169,14 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       return;
     }
     if (it.kind === "marker") {
-      const c = COLORS.marker;
+      const c = C.marker;
       const offline = it.mode === "offline";
       const off = Math.min(it.offset_miles || 0.3, 1.5);
       const uPt = offline ? sgn * (0.025 + off * 0.03) : 0;
       if (offline) els.push(perp(0, uPt, c, null, 1.6));
       const [px, py] = xy(t, uPt);
       els.push(perp(uPt + sgn * 0.014, uLab * 0.9, c, null, 0.7));
-      els.push(
+      markerEls.push(
         <g
           key={`${key}-g`}
           data-testid={`svg-marker-${it.marker_id}`}
@@ -186,14 +188,14 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
             {ICON_GLYPH[it.icon] || "★"}
           </text>
           {dragging && (
-            <text x={px} y={py - 14 * sc} fontSize={FSc(7)} fontWeight="700" fill="#92400E" textAnchor="middle">
+            <text x={px} y={py - 14 * sc} fontSize={FSc(7)} fontWeight="700" fill={C.marker_label} textAnchor="middle">
               mi {Math.abs(mileFromT(t)).toFixed(2)}
             </text>
           )}
         </g>
       );
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FSc(6.6)} fontWeight="700" fill="#92400E" textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(6.6)} fontWeight="700" fill={C.marker_label} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -223,7 +225,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
           {region}
         </text>
 
-        <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={COLORS.line} strokeWidth={7 * sc} strokeLinecap="round" />
+        <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={C.line} strokeWidth={7 * sc} strokeLinecap="round" />
         <rect
           x={landscape ? x0 : x0 - 17}
           y={landscape ? y0 - 17 : y0}
@@ -235,14 +237,59 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
           data-testid={`route-clickline-${page.page_num}`}
           onClick={handleClick}
         />
-        {els}
+        <g style={{ pointerEvents: "none" }}>{els}</g>
+        {markerEls}
+
+        {page.elevation && (() => {
+          const { points, min_ft, max_ft } = page.elevation;
+          const top = -0.2;
+          const bot = -0.29;
+          const rng = Math.max(1, max_ft - min_ft);
+          const uOf = (ft) => bot + ((ft - min_ft) / rng) * (top - bot);
+          const linePts = points.map((p) => xy(p.t, uOf(p.ft)));
+          const poly = [...linePts, xy(points[points.length - 1].t, bot), xy(points[0].t, bot)];
+          const [tx, ty] = xy(0.002, top + 0.012);
+          return (
+            <g data-testid={`elevation-band-${page.page_num}`}>
+              <polygon points={poly.map((p) => p.join(",")).join(" ")} fill="#94A3B8" opacity={0.3} />
+              <polyline points={linePts.map((p) => p.join(",")).join(" ")} fill="none" stroke="#64748B" strokeWidth={1 * sc} />
+              <text x={tx} y={ty} fontSize={FSc(5.6)} fill="#64748B">
+                {`ELEVATION • ${min_ft.toLocaleString()} – ${max_ft.toLocaleString()} ft`}
+              </text>
+            </g>
+          );
+        })()}
+
+        {page.footnotes && page.footnotes.length > 0 && (() => {
+          const notes = page.footnotes.slice(0, 6);
+          const rowH = (landscape ? 0.026 : 0.021) * H;
+          const bh = 0.034 * H + notes.length * rowH;
+          const x0f = (landscape ? 0.6 : 0.53) * W;
+          const bwf = (landscape ? 0.355 : 0.425) * W;
+          const y0f = H - (landscape ? 0.045 : 0.035) * H - bh;
+          return (
+            <g data-testid={`footnotes-${page.page_num}`}>
+              <rect x={x0f} y={y0f} width={bwf} height={bh} fill="white" stroke="#CBD5E1" strokeWidth={1 * sc} />
+              <text x={x0f + 10 * sc} y={y0f + 18 * sc} fontSize={FSc(6.5)} fontWeight="700" fill="#0F172A">NOTES</text>
+              {notes.map((fn, i) => {
+                let txt = `${fn.num}. ${fn.label} — ${fn.note}`;
+                if (txt.length > 95) txt = txt.slice(0, 92) + "…";
+                return (
+                  <text key={fn.num} x={x0f + 10 * sc} y={y0f + 18 * sc + (i + 1) * rowH} fontSize={FSc(5.4)} fill="#334155">
+                    {txt}
+                  </text>
+                );
+              })}
+            </g>
+          );
+        })()}
 
         <g>
           <rect x={legX} y={legY} width={legW} height={legH} fill="white" stroke="#CBD5E1" strokeWidth={1} />
           <text x={legX + 10} y={legY + 18} fontSize={FSc(6.5)} fontWeight="700" fill="#0F172A">
             LEGEND
           </text>
-          {LEGEND_ENTRIES.map(([c, label], i) => {
+          {legendEntries(C).map(([c, label], i) => {
             const col = Math.floor(i / 3);
             const row = i % 3;
             const ex = legX + 12 + col * (legW / 2);

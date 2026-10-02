@@ -9,6 +9,8 @@ export const projectPoint = (routeId, lat, lon) =>
   axios.post(`${API}/routes/${routeId}/project`, { lat, lon }).then((r) => r.data);
 export const exportPdf = (payload) =>
   axios.post(`${API}/export/pdf`, payload, { responseType: "blob" }).then((r) => r.data);
+export const exportBatch = (payload) =>
+  axios.post(`${API}/export/batch`, payload, { responseType: "blob" }).then((r) => r.data);
 export const listProjects = () => axios.get(`${API}/projects`).then((r) => r.data);
 export const saveProject = (payload) => axios.post(`${API}/projects`, payload).then((r) => r.data);
 export const updateProject = (id, payload) => axios.put(`${API}/projects/${id}`, payload).then((r) => r.data);

@@ -16,9 +16,9 @@ from pymongo import MongoClient
 from starlette.middleware.cors import CORSMiddleware
 
 from geometry import cumulative_miles, project_point
-from map_layout import compute_pages, page_items
+from map_layout import build_page, compute_pages
 from overpass_client import geocode
-from pdf_render import render_pdf
+from pdf_render import render_book, render_pdf
 from route_builder import BuildError, build_route
 
 client = MongoClient(os.environ['MONGO_URL'])
@@ -38,6 +38,7 @@ class Toggles(BaseModel):
     major_only: bool = False
     streams: bool = True
     assets: bool = True
+    elevation: bool = True
 
 
 class Settings(BaseModel):
@@ -45,6 +46,7 @@ class Settings(BaseModel):
     page_size: str = "letter"
     max_pages: int = 2
     include_cover: bool = True
+    theme: str = "classic"
     toggles: Toggles = Toggles()
 
 
@@ -64,6 +66,7 @@ class Marker(BaseModel):
     mode: str = "online"
     side: str = "above"
     offset_miles: float = 0.0
+    note: str = ""
 
 
 class GeocodeRequest(BaseModel):
@@ -166,9 +169,9 @@ def pages_endpoint(req: PagesRequest):
     out = []
     crowded_any = False
     for page in pages:
-        items, crowded = page_items(doc, page, settings, [m.model_dump() for m in req.markers])
-        crowded_any = crowded_any or crowded
-        out.append({**page, "items": items, "crowded": crowded})
+        built = build_page(doc, page, settings, [m.model_dump() for m in req.markers])
+        crowded_any = crowded_any or built["crowded"]
+        out.append(built)
     return {"pages": out, "crowded": crowded_any,
             "road_name": doc["road_name"], "region": doc["region"], "zero_label": doc["zero_label"]}
 
@@ -180,6 +183,36 @@ def export_pdf(req: ExportRequest):
     fname = doc["road_name"].replace(" ", "_").lower() + "_guide_map.pdf"
     return Response(content=pdf_bytes, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+class BatchExportRequest(BaseModel):
+    project_ids: List[str]
+    title: str = "Guide Book"
+
+
+@api.post("/export/batch")
+def export_batch(req: BatchExportRequest):
+    jobs, skipped = [], []
+    for pid in req.project_ids:
+        p = db.projects.find_one({"_id": pid})
+        if not p:
+            continue
+        doc = db.routes.find_one({"_id": p["route_id"]})
+        if not doc:
+            skipped.append(p["name"])
+            continue
+        jobs.append({"name": p["name"], "route": doc, "settings": p.get("settings", {}),
+                     "markers": p.get("markers", [])})
+    if not jobs:
+        detail = "No exportable projects found."
+        if skipped:
+            detail += f" Routes missing for: {', '.join(skipped)} — open and rebuild them first."
+        raise HTTPException(status_code=404, detail=detail)
+    pdf_bytes = render_book(req.title, jobs)
+    headers = {"Content-Disposition": 'attachment; filename="guide_book.pdf"'}
+    if skipped:
+        headers["X-Skipped-Projects"] = ", ".join(skipped)
+    return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
 
 
 @api.post("/projects")
