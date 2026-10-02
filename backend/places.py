@@ -45,6 +45,17 @@ CAT_DEFS = {
 GENERIC_NAMES = {"camping": "Campground", "rest area": "Rest Area", "viewpoint": "Viewpoint", "trailhead": "Trailhead"}
 
 
+def _note(tags):
+    parts = []
+    oh = (tags.get("opening_hours") or "").strip()
+    if oh:
+        parts.append(oh[:60])
+    ph = (tags.get("phone") or tags.get("contact:phone") or "").strip()
+    if ph:
+        parts.append(ph)
+    return " \u00b7 ".join(parts)[:120]
+
+
 def _around_clause(polyline, radius_m):
     spacing_mi = max(radius_m, 200) / 1609.34
     sampled = [polyline[0]]
@@ -129,6 +140,7 @@ def find_places(route_doc, group, radius_ft):
             "mile": round(mile, 2),
             "side": side,
             "offset_miles": round(off, 2),
+            "note": _note(tags),
             "lat": lat,
             "lon": lon,
         })

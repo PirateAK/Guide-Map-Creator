@@ -196,7 +196,7 @@ def page_items(route, page, settings, markers):
     return items, crowded, footnotes
 
 
-def page_elevation(route, page):
+def page_elevation(route, page, threshold=5.0):
     elevs = route.get("elevations") or []
     if len(elevs) < 2:
         return None
@@ -211,7 +211,7 @@ def page_elevation(route, page):
     )
     fts = [p["ft"] for p in out]
 
-    # steepest-grade callouts (>=5% sustained), top 3 per page
+    # steepest-grade callouts (>= threshold % sustained), top 3 per page
     runs = []
     cur = None
     for a, b in zip(out, out[1:]):
@@ -219,7 +219,7 @@ def page_elevation(route, page):
         if run < 0.02:
             continue
         g = (b["ft"] - a["ft"]) / (run * 5280) * 100
-        if abs(g) >= 5:
+        if abs(g) >= threshold:
             if cur and (a["t"] - cur["end_t"]) < 0.02 and (g > 0) == cur["up"]:
                 cur["end_t"] = b["t"]
                 cur["grade"] = max(cur["grade"], abs(g))
@@ -300,7 +300,11 @@ def build_page(route, page, settings, markers):
     items, crowded, footnotes = page_items(route, page, settings, markers)
     elevation = None
     if settings.get("toggles", {}).get("elevation", True):
-        elevation = page_elevation(route, page)
+        try:
+            threshold = max(0.5, float(settings.get("grade_threshold", 5) or 5))
+        except (TypeError, ValueError):
+            threshold = 5.0
+        elevation = page_elevation(route, page, threshold)
     caption = (settings.get("page_notes") or {}).get(str(page["page_num"]), "").strip()[:160]
 
     glyphs = [f"{ICON_GLYPH.get(i, '?')} = {ICON_LABELS.get(i, i.title())}"

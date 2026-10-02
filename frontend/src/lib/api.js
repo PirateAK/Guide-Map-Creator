@@ -23,3 +23,4 @@ export const exportProjects = () => axios.get(`${API}/projects/export`, { respon
 export const importProjects = (payload) => axios.post(`${API}/projects/import`, payload).then((r) => r.data);
 export const fetchPlaces = (routeId, group, radiusFt) =>
   axios.post(`${API}/routes/${routeId}/places`, { group, radius_ft: radiusFt }).then((r) => r.data);
+export const duplicateProject = (id) => axios.post(`${API}/projects/${id}/duplicate`).then((r) => r.data);

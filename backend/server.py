@@ -52,6 +52,7 @@ class Settings(BaseModel):
     page_notes: dict = {}
     view_mode: str = "schematic"
     smoothing: int = 40
+    grade_threshold: float = 5.0
     toggles: Toggles = Toggles()
 
 
@@ -282,6 +283,20 @@ def import_projects(payload: ImportPayload):
     if count == 0:
         raise HTTPException(status_code=422, detail="No valid projects found in that file.")
     return {"imported": count, "routes": len(payload.routes)}
+
+
+@api.post("/projects/{pid}/duplicate")
+def duplicate_project(pid: str):
+    p = db.projects.find_one({"_id": pid})
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    new_id = str(uuid.uuid4())
+    doc = {"_id": new_id, "name": f"{p['name']} (copy)", "route_id": p["route_id"],
+           "params": p.get("params", {}), "settings": p.get("settings", {}),
+           "markers": p.get("markers", []),
+           "updated_at": datetime.now(timezone.utc).isoformat()}
+    db.projects.insert_one(doc)
+    return {"id": new_id, "name": doc["name"]}
 
 
 @api.post("/projects/{pid}/share")

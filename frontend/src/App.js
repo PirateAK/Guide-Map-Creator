@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS = {
   page_notes: {},
   view_mode: "schematic",
   smoothing: 40,
+  grade_threshold: 5,
   toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true, elevation: true },
 };
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -151,27 +152,40 @@ function MapCreator() {
     setEditor({ open: false, initial: null });
   };
 
+  const placeToMarker = (p) => ({
+    id: `poi-${p.id}`,
+    mile: p.mile,
+    label: p.name,
+    icon: p.icon,
+    mode: p.offset_miles > 0.08 ? "offline" : "online",
+    side: p.side,
+    offset_miles: p.offset_miles,
+    note: p.note || "",
+    color: "",
+  });
+
   const onTogglePlace = (p, checked) => {
     const id = `poi-${p.id}`;
     if (checked) {
-      setMarkers((prev) =>
-        prev.some((m) => m.id === id)
-          ? prev
-          : [...prev, {
-              id,
-              mile: p.mile,
-              label: p.name,
-              icon: p.icon,
-              mode: p.offset_miles > 0.08 ? "offline" : "online",
-              side: p.side,
-              offset_miles: p.offset_miles,
-              note: "",
-              color: "",
-            }]
-      );
+      setMarkers((prev) => (prev.some((m) => m.id === id) ? prev : [...prev, placeToMarker(p)]));
       toast.success(`${p.name} added`, { description: `Marker placed at mile ${Math.abs(p.mile).toFixed(1)} (${p.side} the line)` });
     } else {
       setMarkers((prev) => prev.filter((m) => m.id !== id));
+    }
+  };
+
+  const onTogglePlaces = (list, checked) => {
+    if (!list.length) return;
+    if (checked) {
+      setMarkers((prev) => {
+        const have = new Set(prev.map((m) => m.id));
+        return [...prev, ...list.filter((p) => !have.has(`poi-${p.id}`)).map(placeToMarker)];
+      });
+      toast.success(`${list.length} places added to the map`);
+    } else {
+      const ids = new Set(list.map((p) => `poi-${p.id}`));
+      setMarkers((prev) => prev.filter((m) => !ids.has(m.id)));
+      toast.info("Place markers removed");
     }
   };
 
@@ -334,6 +348,16 @@ function MapCreator() {
     }
   };
 
+  const onDuplicateProject = async (p) => {
+    try {
+      const res = await api.duplicateProject(p.id);
+      setProjects(await api.listProjects());
+      toast.success(`Duplicated as "${res.name}"`);
+    } catch (e) {
+      toast.error("Duplicate failed", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
   const onDeleteProject = async (id) => {
     await api.deleteProject(id);
     setProjects(projects.filter((p) => p.id !== id));
@@ -399,7 +423,8 @@ function MapCreator() {
             onDeleteProject={onDeleteProject} savingProject={savingProject}
             onBatchExport={onBatchExport} batchExporting={batchExporting}
             onShareProject={onShareProject} onExportProjects={onExportProjects} onImportProjects={onImportProjects}
-            onRevokeShare={onRevokeShare} onTogglePlace={onTogglePlace}
+            onRevokeShare={onRevokeShare} onTogglePlace={onTogglePlace} onTogglePlaces={onTogglePlaces}
+            onDuplicateProject={onDuplicateProject}
           />
         </aside>
 

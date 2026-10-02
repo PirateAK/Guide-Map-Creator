@@ -8,7 +8,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./
 import { Separator } from "./ui/separator";
 import { Checkbox } from "./ui/checkbox";
 import { Slider } from "./ui/slider";
-import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download } from "lucide-react";
+import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download, CopyPlus } from "lucide-react";
 import { ICON_LABELS } from "../lib/mapTheme";
 import { PlacesPanel } from "./PlacesPanel";
 
@@ -34,7 +34,7 @@ export const ControlPanel = ({
   markers, onEditMarker, onDeleteMarker,
   projects, onSaveProject, onLoadProject, onDeleteProject, savingProject,
   onBatchExport, batchExporting, onShareProject, onExportProjects, onImportProjects, onRevokeShare,
-  onTogglePlace,
+  onTogglePlace, onTogglePlaces, onDuplicateProject,
 }) => {
   const [address, setAddress] = useState("");
   const [mileVal, setMileVal] = useState("");
@@ -190,6 +190,19 @@ export const ControlPanel = ({
                   />
                 </div>
               ))}
+              {settings.toggles.elevation && (
+                <div className="flex items-center justify-between pl-4">
+                  <span className="text-sm text-slate-700">Steep grade ≥ (%)</span>
+                  <Input
+                    data-testid="grade-threshold-input"
+                    type="number"
+                    className="h-8 w-20 text-right"
+                    min="1" max="20" step="0.5"
+                    value={settings.grade_threshold ?? 5}
+                    onChange={(e) => setSettings({ ...settings, grade_threshold: Math.max(1, Math.min(20, parseFloat(e.target.value) || 5)) })}
+                  />
+                </div>
+              )}
             </AccordionContent>
           </AccordionItem>
 
@@ -260,7 +273,7 @@ export const ControlPanel = ({
               {!route ? (
                 <p className="text-xs text-slate-500">Build a route first — then I'll find gas, food, lodging and more along it.</p>
               ) : (
-                <PlacesPanel route={route} markers={markers} onTogglePlace={onTogglePlace} />
+                <PlacesPanel route={route} markers={markers} onTogglePlace={onTogglePlace} onTogglePlaces={onTogglePlaces} />
               )}
             </AccordionContent>
           </AccordionItem>
@@ -290,6 +303,9 @@ export const ControlPanel = ({
                     <FolderOpen size={14} className="text-slate-400" />
                     <span className="font-medium text-slate-800">{p.name}</span>
                     <span className="text-xs text-slate-500">{p.markers.length} markers</span>
+                  </button>
+                  <button className="text-slate-400 hover:text-blue-600 mr-1.5" title="Duplicate project" data-testid={`project-duplicate-${p.id}`} onClick={() => onDuplicateProject(p)}>
+                    <CopyPlus size={14} />
                   </button>
                   <button className="text-slate-400 hover:text-blue-600 mr-1.5" title="Copy share link" data-testid={`project-share-${p.id}`} onClick={() => onShareProject(p)}>
                     <Link2 size={14} />

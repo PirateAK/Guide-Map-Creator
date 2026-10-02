@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Checkbox } from "./ui/checkbox";
 import { Slider } from "./ui/slider";
 import { Label } from "./ui/label";
-import { Loader2 } from "lucide-react";
+import { Loader2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { fetchPlaces } from "../lib/api";
 import { ICON_GLYPH } from "../lib/mapTheme";
@@ -15,7 +15,7 @@ const OPTIONAL_GROUPS = [
 
 const fmtDist = (ft) => (ft >= 1320 ? `${(ft / 5280).toFixed(2)} mi` : `${ft} ft`);
 
-export const PlacesPanel = ({ route, markers, onTogglePlace }) => {
+export const PlacesPanel = ({ route, markers, onTogglePlace, onTogglePlaces }) => {
   const [radius, setRadius] = useState(500);
   const [groups, setGroups] = useState({});
   const [loading, setLoading] = useState(null);
@@ -108,6 +108,28 @@ export const PlacesPanel = ({ route, markers, onTogglePlace }) => {
         <p className="text-xs text-slate-500" data-testid="places-empty">No places found in this corridor — try widening the slider.</p>
       )}
       {all.length > 0 && (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="places-check-all-btn"
+            onClick={() => onTogglePlaces(all.filter((p) => !markerIds.has(`poi-${p.id}`)), true)}
+            className="rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:border-blue-400 hover:text-blue-700 transition-colors"
+          >
+            Check all ({all.length})
+          </button>
+          {all.some((p) => markerIds.has(`poi-${p.id}`)) && (
+            <button
+              type="button"
+              data-testid="places-uncheck-all-btn"
+              onClick={() => onTogglePlaces(all.filter((p) => markerIds.has(`poi-${p.id}`)), false)}
+              className="rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-500 hover:border-red-300 hover:text-red-600 transition-colors"
+            >
+              Uncheck all
+            </button>
+          )}
+        </div>
+      )}
+      {all.length > 0 && (
         <div className="max-h-72 overflow-y-auto space-y-1 pr-1" data-testid="places-list">
           {all.map((p) => {
             const checked = markerIds.has(`poi-${p.id}`);
@@ -115,6 +137,7 @@ export const PlacesPanel = ({ route, markers, onTogglePlace }) => {
               <label
                 key={p.id}
                 data-testid={`place-row-${p.id}`}
+                title={p.note || undefined}
                 className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm cursor-pointer transition-colors ${
                   checked ? "border-amber-300 bg-amber-50" : "border-slate-200 hover:border-slate-300"
                 }`}
@@ -128,6 +151,7 @@ export const PlacesPanel = ({ route, markers, onTogglePlace }) => {
                   {ICON_GLYPH[p.icon] || "★"}
                 </span>
                 <span className="flex-1 truncate text-slate-800">{p.name}</span>
+                {p.note && <Clock size={11} className="shrink-0 text-slate-400" data-testid={`place-note-icon-${p.id}`} />}
                 <span className="text-[11px] text-slate-500 whitespace-nowrap">
                   mi {Math.abs(p.mile).toFixed(1)}{p.mile < 0 ? " ←" : ""}
                 </span>
@@ -136,7 +160,7 @@ export const PlacesPanel = ({ route, markers, onTogglePlace }) => {
           })}
         </div>
       )}
-      <p className="text-[11px] text-slate-400">Check a place to drop it on the map at the right mile & side, with icon and name pre-filled.</p>
+      <p className="text-[11px] text-slate-400">Check a place to drop it on the map — hours & phone from OSM become a printed footnote (clock icon = info available).</p>
     </div>
   );
 };
