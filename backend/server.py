@@ -272,6 +272,30 @@ def share_project(pid: str):
     return {"token": token}
 
 
+@api.delete("/projects/{pid}/share")
+def revoke_share(pid: str):
+    p = db.projects.find_one({"_id": pid})
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    db.projects.update_one({"_id": pid}, {"$set": {"share_token": None}})
+    return {"ok": True}
+
+
+@api.get("/share/{token}/pdf")
+def shared_pdf(token: str):
+    p = next((d for d in db.projects.find() if d.get("share_token") == token), None)
+    if not p:
+        raise HTTPException(status_code=404, detail="Share link not found or revoked.")
+    doc = db.routes.find_one({"_id": p["route_id"]})
+    if not doc:
+        raise HTTPException(status_code=404, detail="The map data behind this link is no longer available.")
+    settings = Settings(**(p.get("settings") or {})).model_dump()
+    pdf_bytes = render_pdf(doc, settings, p.get("markers", []))
+    fname = doc["road_name"].replace(" ", "_").lower() + "_guide_map.pdf"
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
 @api.get("/share/{token}")
 def get_shared(token: str):
     p = next((d for d in db.projects.find() if d.get("share_token") == token), None)
@@ -315,7 +339,8 @@ def list_projects():
     for d in db.projects.find().sort("updated_at", -1).limit(50):
         out.append({"id": d["_id"], "name": d["name"], "route_id": d["route_id"],
                     "params": d.get("params", {}), "settings": d.get("settings", {}),
-                    "markers": d.get("markers", []), "updated_at": d.get("updated_at")})
+                    "markers": d.get("markers", []), "updated_at": d.get("updated_at"),
+                    "shared": bool(d.get("share_token"))})
     return out
 
 

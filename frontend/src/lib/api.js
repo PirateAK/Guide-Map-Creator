@@ -16,6 +16,8 @@ export const saveProject = (payload) => axios.post(`${API}/projects`, payload).t
 export const updateProject = (id, payload) => axios.put(`${API}/projects/${id}`, payload).then((r) => r.data);
 export const deleteProject = (id) => axios.delete(`${API}/projects/${id}`).then((r) => r.data);
 export const shareProject = (id) => axios.post(`${API}/projects/${id}/share`).then((r) => r.data);
+export const revokeShare = (id) => axios.delete(`${API}/projects/${id}/share`).then((r) => r.data);
 export const getShared = (token) => axios.get(`${API}/share/${token}`).then((r) => r.data);
+export const getSharedPdf = (token) => axios.get(`${API}/share/${token}/pdf`, { responseType: "blob" }).then((r) => r.data);
 export const exportProjects = () => axios.get(`${API}/projects/export`, { responseType: "blob" }).then((r) => r.data);
 export const importProjects = (payload) => axios.post(`${API}/projects/import`, payload).then((r) => r.data);

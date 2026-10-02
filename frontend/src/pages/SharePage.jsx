@@ -1,13 +1,32 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Loader2, Route as RouteIcon, Eye } from "lucide-react";
+import { Download, Loader2, Route as RouteIcon, Eye } from "lucide-react";
+import { Button } from "../components/ui/button";
 import { StripCanvas } from "../components/StripCanvas";
-import { getShared } from "../lib/api";
+import { getShared, getSharedPdf } from "../lib/api";
 
 export default function SharePage() {
   const { token } = useParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [downloading, setDownloading] = useState(false);
+
+  const onDownloadPdf = async () => {
+    setDownloading(true);
+    try {
+      const blob = await getSharedPdf(token);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${data.road_name.replace(/\s+/g, "_").toLowerCase()}_guide_map.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("PDF download failed — the link may have been revoked.");
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   useEffect(() => {
     getShared(token)
@@ -34,9 +53,17 @@ export default function SharePage() {
             </p>
           </div>
         </div>
-        <span className="flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs text-blue-700" data-testid="readonly-badge">
-          <Eye size={13} /> Read-only shared map
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="hidden sm:flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs text-blue-700" data-testid="readonly-badge">
+            <Eye size={13} /> Read-only shared map
+          </span>
+          {data && (
+            <Button className="bg-red-600 hover:bg-red-700 text-white" data-testid="share-pdf-button" disabled={downloading} onClick={onDownloadPdf}>
+              {downloading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+              Download PDF
+            </Button>
+          )}
+        </div>
       </header>
       <main className="p-4 lg:p-8">
         {!data && !error && (

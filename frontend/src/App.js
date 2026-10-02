@@ -265,8 +265,19 @@ function MapCreator() {
       } catch {
         toast.info("Share link ready", { description: link, duration: 15000 });
       }
+      setProjects(await api.listProjects());
     } catch (e) {
       toast.error("Could not create share link", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const onRevokeShare = async (p) => {
+    try {
+      await api.revokeShare(p.id);
+      setProjects(await api.listProjects());
+      toast.success("Share link revoked", { description: `Old links to "${p.name}" no longer work.` });
+    } catch (e) {
+      toast.error("Could not revoke link", { description: e.response?.data?.detail || e.message });
     }
   };
 
@@ -361,6 +372,7 @@ function MapCreator() {
             onDeleteProject={onDeleteProject} savingProject={savingProject}
             onBatchExport={onBatchExport} batchExporting={batchExporting}
             onShareProject={onShareProject} onExportProjects={onExportProjects} onImportProjects={onImportProjects}
+            onRevokeShare={onRevokeShare}
           />
         </aside>
 

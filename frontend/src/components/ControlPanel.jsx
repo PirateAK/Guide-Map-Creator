@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion";
 import { Separator } from "./ui/separator";
 import { Checkbox } from "./ui/checkbox";
-import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Upload, Download } from "lucide-react";
+import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download } from "lucide-react";
 import { ICON_LABELS } from "../lib/mapTheme";
 
 const TOGGLE_DEFS = [
@@ -31,7 +31,7 @@ export const ControlPanel = ({
   onBuild, onLoadDemo, onAddByAddress, onAddByMile,
   markers, onEditMarker, onDeleteMarker,
   projects, onSaveProject, onLoadProject, onDeleteProject, savingProject,
-  onBatchExport, batchExporting, onShareProject, onExportProjects, onImportProjects,
+  onBatchExport, batchExporting, onShareProject, onExportProjects, onImportProjects, onRevokeShare,
 }) => {
   const [address, setAddress] = useState("");
   const [mileVal, setMileVal] = useState("");
@@ -205,7 +205,7 @@ export const ControlPanel = ({
                   </div>
                   {markers.length > 0 && (
                     <div className="space-y-1.5">
-                      {markers.map((m) => (
+                      {[...markers].sort((a, b) => a.mile - b.mile).map((m) => (
                         <div key={m.id} className="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-1.5 text-sm" data-testid={`marker-row-${m.id}`}>
                           <button className="text-left flex-1 hover:text-blue-700" data-testid={`marker-edit-${m.id}`} onClick={() => onEditMarker(m.id)}>
                             <span className="font-medium text-slate-800">{m.label || ICON_LABELS[m.icon]}</span>
@@ -252,6 +252,11 @@ export const ControlPanel = ({
                   <button className="text-slate-400 hover:text-blue-600 mr-1.5" title="Copy share link" data-testid={`project-share-${p.id}`} onClick={() => onShareProject(p)}>
                     <Link2 size={14} />
                   </button>
+                  {p.shared && (
+                    <button className="text-blue-500 hover:text-red-600 mr-1.5" title="Revoke share link" data-testid={`project-revoke-${p.id}`} onClick={() => onRevokeShare(p)}>
+                      <Link2Off size={14} />
+                    </button>
+                  )}
                   <button className="text-slate-400 hover:text-red-600" data-testid={`project-delete-${p.id}`} onClick={() => onDeleteProject(p.id)}>
                     <Trash2 size={14} />
                   </button>

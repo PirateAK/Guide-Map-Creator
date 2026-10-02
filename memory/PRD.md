@@ -63,6 +63,11 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - App wrapped in BrowserRouter (/ creator, /share/:token viewer); demo shared project token a3ec29f5cf8f kept as sample
 - Nits noted: /api/share scans projects linearly (fine at this scale); import doesn't validate version field
 
+## Iteration 7 (Jun 2026 — verified via curl + UI automation)
+- Share PDF: GET /api/share/{token}/pdf renders the project's PDF; "Download PDF" button on SharePage header; 404s once link revoked
+- Revoke share: DELETE /api/projects/{id}/share nulls the token; list_projects returns `shared` flag; Link2Off button appears on shared project rows; old links return 404
+- Marker list sorted by mile in ControlPanel (display-only sort)
+
 ## Backlog / Future (P1/P2)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass
