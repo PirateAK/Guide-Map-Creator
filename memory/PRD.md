@@ -29,6 +29,14 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Vector PDF export (direct download), projects save/load/delete
 - No auth (personal use v1); no credentials needed
 
+## Iteration 2 (Jun 2026 — tested 6/6 backend, 9/9 frontend)
+- PDF cover page (title, region, total miles, zero-point motif, date, OSM attribution) + include_cover setting & UI toggle
+- Print button → browser print dialog via hidden iframe (printer/paper/scale chosen there); vector PDF scales losslessly
+- Large-format page sizes: Tabloid 11×17 and Poster Arch D 24×36 with scaled fonts (sc = short_side/8.5) in both PDF and SVG preview
+- Marker drag along route line (pointer events, drag-vs-click threshold, live mile readout)
+- Road candidate picker: build returns {candidates} when ≥2 sizable disconnected chains match; dialog lets user pick; rebuild with chain_index
+- GitHub push: user-initiated via Emergent "Save to GitHub" (OAuth, no PAT) — instructions relayed to user
+
 ## Backlog / Future (P1/P2)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass

@@ -1,0 +1,28 @@
+{
+  "summary": "Iteration-2 feature testing (cover page, large page sizes, chain_index, candidate picker, print button, draggable markers). Backend: 6/6 pytest cases pass (test_iteration2.py) — PDF has N+1 pages with include_cover=true, only N without; tabloid produces 1224x792pt landscape pages, archd produces 2592x1728pt; chain_index=0 on the demo road returns a normal (non-candidate) route; the ambiguous-road candidate flow against 'Main Street, Boise, Idaho' returned a well-formed candidates array ({index,names,length_miles,center{lat,lon}}) and rebuilding with chain_index yielded a normal route. Frontend: 9/9 flows pass — PDF cover toggle visible+on by default in Document & Output, 4 page-size options including Tabloid 11×17 and Poster 24×36, Print button disabled before build and enabled after, clicking Print raised no error toasts (iframe-based print; toast fired-and-faded), Poster size re-renders preview with road name text intact, route-click opens marker editor, saved marker drags 249.8px (initial mile 5.07 -> list mile 8.8, delta +3.73 mi > threshold), plain click on marker (no movement) re-opens edit dialog, and Export PDF still downloads a 58.6 KB PDF. Pre-existing iter-1 backend regression suite was not re-run (per instruction).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration2.py",
+    "/app/test_reports/pytest/iter2_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "pdf_render.PAGE_SIZES stores inches as (short,long); matplotlib's figsize is (width,height) and the code swaps to (size[1], size[0]) for landscape — verified in PDF output (points match 72*in exactly).",
+    "StripCanvas.startMarkerDrag correctly distinguishes drag vs click using a 0.004-t threshold (~0.4% of page width) and attaches pointermove/pointerup on window so it survives leaving the SVG — robust.",
+    "server.routes_build short-circuits on the candidates return BEFORE allocating a route_id or persisting — correct behaviour, UI will not try to render a non-existent route.",
+    "chain_index gating uses `0 <= chain_index < len(chains)`; a negative or out-of-range value silently falls through to the ambiguity branch. Low priority — may want a 422 for invalid chain_index."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration2.py"],
+  "success_rate": {"backend": "100% (6/6, incl. live Overpass candidate flow)", "frontend": "100% (9/9)"},
+  "test_credentials": "N/A (no auth)",
+  "seed_data_creation": "Demo route (Tongass Highway / Ketchikan Creek) hit cached Mongo state; a transient marker was created and left in-session (no DB persistence for markers).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend tests live in /app/backend/tests/test_iteration2.py and /app/backend/tests/test_backend_api.py. Run serially with `pytest backend/tests/ -n 0`. The candidates test calls http://localhost:8001/api/routes/build directly to bypass the 100s ingress timeout on live Overpass; auto-skips on 502/504. pypdf was installed via pip for PDF page-count and media-box dimension verification. Frontend marker-drag test uses pointer events via page.mouse (down/move/up), with ~1.8s settle; this works because StripCanvas listens on window pointermove/up. Initial marker mile is signed in the dialog title but absolute in the marker list — compare abs values when asserting a change.",
+  "rca of the issue": "No issues found."
+}
