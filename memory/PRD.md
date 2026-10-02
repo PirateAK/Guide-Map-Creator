@@ -77,6 +77,14 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - North arrow: build_page computes per-page chord bearing from the stored polyline ("bearing"); compass circle with N arrow top-right of each page in PDF (_draw_compass, aspect-corrected Ellipse) and SVG; portrait rotates −90°; approximate by design (schematic map)
 
 ## Backlog / Future (P1/P2)
+- ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
+- ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
+- ✅ DONE (Jun 2026): Grade Threshold (configurable steep %, input under Elevation toggle); Project Duplicate (clone button per project row); Places "Check all / Uncheck all" batch buttons; Place Notes Import (OSM opening hours + phone → marker footnote)
+- P1 (queued, user approved): Grade Threshold setting (configurable steep %); Project Duplicate (clone saved project)
+- ✅ DONE (Jun 2026): Compass Toggle (north arrow on/off per map); Mile Label Density (Auto / 1 / 2 / 5 mi tick spacing)
+- ✅ DONE (Jun 2026): AREA MAPS — 2D top-down vector detail maps (new engine): Downtown/streets mode (center + radius slider/presets, all streets w/ names) and Park/trails mode (park name → trails, facilities: restrooms/parking/picnic/viewpoints). Full marker support (click/drag/address, icons, notes → NOTES box). Standalone area projects + attachable to strip-map PDFs + batch book + share links. Files: backend/area_builder.py, area_render.py; frontend AreaPanel/AreaCanvas/AreaMarkerEditor, tabs in App.js.
+- ✅ DONE (Jun 2026): Quick add-ons — Area Inset Callout (strip pages show "See area map: X" square at the right mile for attached areas), Building Footprints (downtown toggle, graceful warning if OSM busy), Area Places Finder (POI chips + checkboxes on area maps → markers with notes), Custom Area Title/Subtitle (settings.area_title/area_subtitle, SVG+PDF). Portable desktop mode: packaged .exe now stores its SQLite DB next to the executable (thumb-drive friendly), falls back to home folder if read-only.
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
+- P2 (user idea, needs scoping): Area Detail Inset — 2D top-down inset pages: downtown all-streets blowup with selectable radius, and park mode (trails + facilities from OSM). New page type, medium-large.
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass
 - GitHub push to PirateAK/Guide-Map-Creator (user-initiated via platform)

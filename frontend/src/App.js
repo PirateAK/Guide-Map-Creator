@@ -4,11 +4,14 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 import { Button } from "./components/ui/button";
-import { Download, Loader2, Printer, Route as RouteIcon, TriangleAlert, WifiOff } from "lucide-react";
+import { Download, Loader2, Map as MapIcon, Printer, Route as RouteIcon, TriangleAlert, WifiOff } from "lucide-react";
 import { ControlPanel } from "./components/ControlPanel";
 import { StripCanvas } from "./components/StripCanvas";
 import { MarkerEditor } from "./components/MarkerEditor";
 import { CandidatePicker } from "./components/CandidatePicker";
+import { AreaPanel } from "./components/AreaPanel";
+import { AreaCanvas } from "./components/AreaCanvas";
+import { AreaMarkerEditor } from "./components/AreaMarkerEditor";
 import SharePage from "./pages/SharePage";
 import * as api from "./lib/api";
 
@@ -21,7 +24,11 @@ const DEFAULT_SETTINGS = {
   theme: "classic",
   legend_note: "",
   page_notes: {},
-  toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true, elevation: true },
+  view_mode: "schematic",
+  smoothing: 40,
+  grade_threshold: 5,
+  mile_step: "auto",
+  toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true, elevation: true, compass: true },
 };
 const newId = () => Math.random().toString(36).slice(2, 10);
 
@@ -51,6 +58,14 @@ function MapCreator() {
   const [batchExporting, setBatchExporting] = useState(false);
   const [candidates, setCandidates] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
+  const [mapType, setMapType] = useState("strip");
+  const [areaForm, setAreaForm] = useState({ region: "", mode: "downtown", query: "", radius_ft: 1320, include_buildings: false });
+  const [areaData, setAreaData] = useState(null);
+  const [areaMarkers, setAreaMarkers] = useState([]);
+  const [areaBuilding, setAreaBuilding] = useState(false);
+  const [areaEditor, setAreaEditor] = useState({ open: false, initial: null });
+  const [areaProjectName, setAreaProjectName] = useState("");
+  const [savingAreaProject, setSavingAreaProject] = useState(false);
 
   useEffect(() => {
     const up = () => setOnline(true);
@@ -149,17 +164,63 @@ function MapCreator() {
     setEditor({ open: false, initial: null });
   };
 
+  const placeToMarker = (p) => ({
+    id: `poi-${p.id}`,
+    mile: p.mile,
+    label: p.name,
+    icon: p.icon,
+    mode: p.offset_miles > 0.08 ? "offline" : "online",
+    side: p.side,
+    offset_miles: p.offset_miles,
+    note: p.note || "",
+    color: "",
+  });
+
+  const onTogglePlace = (p, checked) => {
+    const id = `poi-${p.id}`;
+    if (checked) {
+      setMarkers((prev) => (prev.some((m) => m.id === id) ? prev : [...prev, placeToMarker(p)]));
+      toast.success(`${p.name} added`, { description: `Marker placed at mile ${Math.abs(p.mile).toFixed(1)} (${p.side} the line)` });
+    } else {
+      setMarkers((prev) => prev.filter((m) => m.id !== id));
+    }
+  };
+
+  const onTogglePlaces = (list, checked) => {
+    if (!list.length) return;
+    if (checked) {
+      setMarkers((prev) => {
+        const have = new Set(prev.map((m) => m.id));
+        return [...prev, ...list.filter((p) => !have.has(`poi-${p.id}`)).map(placeToMarker)];
+      });
+      toast.success(`${list.length} places added to the map`);
+    } else {
+      const ids = new Set(list.map((p) => `poi-${p.id}`));
+      setMarkers((prev) => prev.filter((m) => !ids.has(m.id)));
+      toast.info("Place markers removed");
+    }
+  };
+
+  const getPdfBlob = async () => {
+    if (mapType === "area") {
+      return { blob: await api.exportAreaPdf({ area_id: areaData.area_id, settings, markers: areaMarkers }),
+               fname: `${areaData.title.replace(/\s+/g, "_").toLowerCase()}_area_map.pdf` };
+    }
+    return { blob: await api.exportPdf({ route_id: route.route_id, settings, markers }),
+             fname: `${route.road_name.replace(/\s+/g, "_").toLowerCase()}_guide_map.pdf` };
+  };
+
   const onExport = async () => {
     setExporting(true);
     try {
-      const blob = await api.exportPdf({ route_id: route.route_id, settings, markers });
+      const { blob, fname } = await getPdfBlob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${route.road_name.replace(/\s+/g, "_").toLowerCase()}_guide_map.pdf`;
+      a.download = fname;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success("PDF downloaded", { description: `${pagesData?.pages.length || ""} vector pages` });
+      toast.success("PDF downloaded", { description: mapType === "area" ? "1 vector area page" : `${pagesData?.pages.length || ""} vector pages` });
     } catch (e) {
       toast.error("Export failed", { description: e.response?.data?.detail || e.message });
     } finally {
@@ -170,7 +231,7 @@ function MapCreator() {
   const onPrint = async () => {
     setPrinting(true);
     try {
-      const blob = await api.exportPdf({ route_id: route.route_id, settings, markers });
+      const { blob } = await getPdfBlob();
       const url = URL.createObjectURL(blob);
       const iframe = document.createElement("iframe");
       iframe.style.display = "none";
@@ -197,7 +258,7 @@ function MapCreator() {
     setSavingProject(true);
     try {
       const existing = projects.find((p) => p.name === name);
-      const payload = { name, route_id: route.route_id, params: form, settings, markers };
+      const payload = { name, type: "strip", route_id: route.route_id, params: form, settings, markers };
       if (existing) await api.updateProject(existing.id, payload);
       else await api.saveProject(payload);
       setProjects(await api.listProjects());
@@ -210,6 +271,11 @@ function MapCreator() {
   };
 
   const onLoadProject = async (p) => {
+    if (p.type === "area") {
+      await onLoadAreaProject(p);
+      return;
+    }
+    setMapType("strip");
     setForm(p.params);
     setSettings({ ...DEFAULT_SETTINGS, ...p.settings, toggles: { ...DEFAULT_SETTINGS.toggles, ...(p.settings?.toggles || {}) } });
     setMarkers(p.markers || []);
@@ -308,6 +374,104 @@ function MapCreator() {
     }
   };
 
+  const onDuplicateProject = async (p) => {
+    try {
+      const res = await api.duplicateProject(p.id);
+      setProjects(await api.listProjects());
+      toast.success(`Duplicated as "${res.name}"`);
+    } catch (e) {
+      toast.error("Duplicate failed", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const doBuildArea = async () => {
+    setAreaBuilding(true);
+    try {
+      const a = await api.buildArea(areaForm);
+      setAreaData(a);
+      setAreaMarkers([]);
+      (a.warnings || []).forEach((w) => toast.warning("Data note", { description: w, duration: 8000 }));
+      toast.success(`${a.title} built`, { description: `${a.roads.length} road segments · ${a.pois.length} facilities found` });
+    } catch (e) {
+      if (!e.response) {
+        toast.error("Network problem", { description: "Area build can take over a minute for new places — the gateway may have timed out. Try again (results get cached).", duration: 9000 });
+      } else {
+        toast.error("Could not build area map", { description: e.response?.data?.detail || e.message, duration: 9000 });
+      }
+    } finally {
+      setAreaBuilding(false);
+    }
+  };
+
+  const onAreaCanvasClick = (x, y) => setAreaEditor({ open: true, initial: { x, y } });
+  const onEditAreaMarker = (id) => {
+    const m = areaMarkers.find((mm) => mm.id === id);
+    if (m) setAreaEditor({ open: true, initial: m });
+  };
+  const onSaveAreaMarker = (m) => {
+    if (m.id) setAreaMarkers(areaMarkers.map((x) => (x.id === m.id ? m : x)));
+    else setAreaMarkers([...areaMarkers, { ...m, id: newId() }]);
+    setAreaEditor({ open: false, initial: null });
+  };
+  const onDeleteAreaMarker = (id) => {
+    setAreaMarkers(areaMarkers.filter((x) => x.id !== id));
+    setAreaEditor({ open: false, initial: null });
+  };
+  const onAreaMarkerDrag = (id, x, y) => {
+    setAreaMarkers((prev) => prev.map((m) => (m.id === id ? { ...m, x, y } : m)));
+  };
+  const onAreaAddByAddress = async (query) => {
+    try {
+      const loc = await api.locateArea(areaData.area_id, query);
+      if (!loc.inside) toast.warning("Outside the map", { description: "That place is outside this area — the marker was clamped to the nearest edge.", duration: 7000 });
+      setAreaEditor({ open: true, initial: { x: loc.x, y: loc.y, label: query } });
+    } catch (e) {
+      toast.error("Place not found", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const onToggleAreaPlace = (p, checked) => {
+    const id = `poi-${p.id}`;
+    if (checked) {
+      setAreaMarkers((prev) => (prev.some((m) => m.id === id) ? prev : [...prev, {
+        id, x: p.x, y: p.y, label: p.name, icon: p.icon, color: "", note: p.note || "",
+      }]));
+      toast.success(`${p.name} added to the map`);
+    } else {
+      setAreaMarkers((prev) => prev.filter((m) => m.id !== id));
+    }
+  };
+
+  const onSaveAreaProject = async () => {
+    setSavingAreaProject(true);
+    try {
+      const existing = projects.find((p) => p.name === areaProjectName && p.type === "area");
+      const payload = { name: areaProjectName, type: "area", area_id: areaData.area_id, params: areaForm, settings, markers: areaMarkers };
+      if (existing) await api.updateProject(existing.id, payload);
+      else await api.saveProject(payload);
+      setProjects(await api.listProjects());
+      setAreaProjectName("");
+      toast.success(existing ? "Area project updated" : "Area project saved");
+    } catch (e) {
+      toast.error("Save failed", { description: e.message });
+    } finally {
+      setSavingAreaProject(false);
+    }
+  };
+
+  const onLoadAreaProject = async (p) => {
+    try {
+      const a = await api.getArea(p.area_id);
+      setAreaData(a);
+      setAreaMarkers(p.markers || []);
+      setAreaForm({ region: p.params?.region || "", mode: p.params?.mode || "downtown", query: p.params?.query || "", radius_ft: p.params?.radius_ft || 1320 });
+      setMapType("area");
+      toast.success(`Loaded "${p.name}"`);
+    } catch (e) {
+      toast.error("Could not load area map", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
   const onDeleteProject = async (id) => {
     await api.deleteProject(id);
     setProjects(projects.filter((p) => p.id !== id));
@@ -335,7 +499,7 @@ function MapCreator() {
             variant="outline"
             className="border-slate-300"
             data-testid="print-button"
-            disabled={!route || printing}
+            disabled={(mapType === "strip" ? !route : !areaData) || printing}
             onClick={onPrint}
           >
             {printing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
@@ -344,7 +508,7 @@ function MapCreator() {
           <Button
             className="bg-red-600 hover:bg-red-700 text-white"
             data-testid="pdf-export-button"
-            disabled={!route || exporting}
+            disabled={(mapType === "strip" ? !route : !areaData) || exporting}
             onClick={onExport}
           >
             {exporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
@@ -361,7 +525,31 @@ function MapCreator() {
           </div>
         )}
       <div className="flex flex-1 min-h-0">
-        <aside className="w-full lg:w-[420px] xl:w-[440px] shrink-0 border-r border-slate-200 overflow-hidden">
+        <aside className="w-full lg:w-[420px] xl:w-[440px] shrink-0 border-r border-slate-200 overflow-hidden flex flex-col">
+          <div className="flex shrink-0 border-b border-slate-200">
+            <button
+              type="button"
+              data-testid="tab-strip"
+              onClick={() => setMapType("strip")}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition-colors ${
+                mapType === "strip" ? "bg-white text-blue-700 border-b-2 border-blue-600" : "bg-slate-50 text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <RouteIcon size={15} /> Strip Map
+            </button>
+            <button
+              type="button"
+              data-testid="tab-area"
+              onClick={() => setMapType("area")}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition-colors ${
+                mapType === "area" ? "bg-white text-blue-700 border-b-2 border-blue-600" : "bg-slate-50 text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <MapIcon size={15} /> Area Map
+            </button>
+          </div>
+          <div className="flex-1 min-h-0 overflow-hidden">
+          {mapType === "strip" ? (
           <ControlPanel
             form={form} setForm={setForm}
             settings={settings} setSettings={setSettings}
@@ -373,11 +561,58 @@ function MapCreator() {
             onDeleteProject={onDeleteProject} savingProject={savingProject}
             onBatchExport={onBatchExport} batchExporting={batchExporting}
             onShareProject={onShareProject} onExportProjects={onExportProjects} onImportProjects={onImportProjects}
-            onRevokeShare={onRevokeShare}
+            onRevokeShare={onRevokeShare} onTogglePlace={onTogglePlace} onTogglePlaces={onTogglePlaces}
+            onDuplicateProject={onDuplicateProject}
           />
+          ) : (
+          <AreaPanel
+            areaForm={areaForm} setAreaForm={setAreaForm}
+            area={areaData} building={areaBuilding} onBuild={doBuildArea}
+            markers={areaMarkers} onEditMarker={onEditAreaMarker} onDeleteMarker={onDeleteAreaMarker}
+            onAddByAddress={onAreaAddByAddress} onToggleAreaPlace={onToggleAreaPlace}
+            settings={settings} setSettings={setSettings}
+            projectName={areaProjectName} setProjectName={setAreaProjectName}
+            onSaveProject={onSaveAreaProject} savingProject={savingAreaProject}
+          />
+          )}
+          </div>
         </aside>
 
         <main className="flex-1 overflow-auto p-4 lg:p-8">
+          {mapType === "area" ? (
+            <>
+              {!areaData && !areaBuilding && (
+                <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="area-empty-state">
+                  <div className="h-16 w-16 rounded-full bg-white border border-slate-200 flex items-center justify-center text-blue-600 shadow-sm">
+                    <MapIcon size={28} />
+                  </div>
+                  <div>
+                    <h2 className="font-heading text-lg font-bold text-slate-800">No area map yet</h2>
+                    <p className="text-sm text-slate-500 max-w-sm mt-1">
+                      Pick Downtown or Park mode on the left, enter a region and a center point or park name, and build a top-down detail map.
+                    </p>
+                  </div>
+                </div>
+              )}
+              {areaBuilding && !areaData && (
+                <div className="h-full flex flex-col items-center justify-center gap-3 text-slate-500" data-testid="area-building-state">
+                  <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
+                  <p className="text-sm">Fetching every street, trail and facility from OpenStreetMap… (can take a minute for new areas)</p>
+                </div>
+              )}
+              {areaData && (
+                <AreaCanvas
+                  area={areaData}
+                  settings={settings}
+                  markers={areaMarkers}
+                  onCanvasClick={onAreaCanvasClick}
+                  onMarkerClick={onEditAreaMarker}
+                  onMarkerDrag={onAreaMarkerDrag}
+                />
+              )}
+            </>
+          ) : (
+          <>
           {!pagesData && !building && (
             <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="empty-state">
               <div className="h-16 w-16 rounded-full bg-white border border-slate-200 flex items-center justify-center text-blue-600 shadow-sm">
@@ -407,6 +642,8 @@ function MapCreator() {
               setSettings((s) => ({ ...s, page_notes: { ...(s.page_notes || {}), [String(pageNum)]: text } }))
             }
           />
+          </>
+          )}
         </main>
       </div>
       </div>
@@ -426,6 +663,13 @@ function MapCreator() {
         onSave={onSaveMarker}
         onDelete={onDeleteMarker}
         onClose={() => setEditor({ open: false, initial: null })}
+      />
+      <AreaMarkerEditor
+        open={areaEditor.open}
+        initial={areaEditor.initial}
+        onSave={onSaveAreaMarker}
+        onDelete={onDeleteAreaMarker}
+        onClose={() => setAreaEditor({ open: false, initial: null })}
       />
       <Toaster position="bottom-right" richColors />
     </div>

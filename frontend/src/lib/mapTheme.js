@@ -44,6 +44,10 @@ export const ICON_GLYPH = {
   info: "i",
   trailhead: "T",
   fuel: "G",
+  camp: "C",
+  museum: "M",
+  medical: "+",
+  shop: "S",
 };
 
 export const ICON_LABELS = {
@@ -55,6 +59,10 @@ export const ICON_LABELS = {
   info: "Info",
   trailhead: "Trailhead",
   fuel: "Fuel",
+  camp: "Campground",
+  museum: "Museum",
+  medical: "Medical",
+  shop: "Shop",
 };
 
 export const ASSET_GLYPH = { hospital: "H", airport: "A", park: "P" };

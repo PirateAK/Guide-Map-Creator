@@ -19,6 +19,9 @@ from geometry import cumulative_miles, project_point
 from map_layout import build_page, compute_pages
 from overpass_client import geocode
 from pdf_render import render_book, render_pdf
+from places import find_places, find_places_in_area
+from area_builder import AreaError, build_area, locate_in_area
+from area_render import render_area_pdf
 from route_builder import BuildError, build_route
 from db_conn import get_client_db
 
@@ -39,6 +42,7 @@ class Toggles(BaseModel):
     streams: bool = True
     assets: bool = True
     elevation: bool = True
+    compass: bool = True
 
 
 class Settings(BaseModel):
@@ -49,6 +53,13 @@ class Settings(BaseModel):
     theme: str = "classic"
     legend_note: str = ""
     page_notes: dict = {}
+    view_mode: str = "schematic"
+    smoothing: int = 40
+    grade_threshold: float = 5.0
+    mile_step: str = "auto"
+    attached_area_ids: List[str] = []
+    area_title: str = ""
+    area_subtitle: str = ""
     toggles: Toggles = Toggles()
 
 
@@ -96,10 +107,12 @@ class PagesRequest(BaseModel):
 
 class ProjectSave(BaseModel):
     name: str
-    route_id: str
+    type: str = "strip"
+    route_id: Optional[str] = None
+    area_id: Optional[str] = None
     params: dict = {}
     settings: Settings = Settings()
-    markers: List[Marker] = []
+    markers: List[dict] = []
 
 
 @api.get("/")
@@ -151,6 +164,23 @@ def routes_project(route_id: str, req: ProjectPointRequest):
             "snapped": {"lat": snapped[0], "lon": snapped[1]}}
 
 
+class PlacesRequest(BaseModel):
+    group: str = "essentials"
+    radius_ft: int = 500
+
+
+@api.post("/routes/{route_id}/places")
+def routes_places(route_id: str, req: PlacesRequest):
+    doc = _get_route(route_id)
+    try:
+        places = find_places(doc, req.group, req.radius_ft)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    return {"group": req.group, "radius_ft": req.radius_ft, "places": places}
+
+
 @api.post("/geocode")
 def geocode_endpoint(req: GeocodeRequest):
     q = req.query.strip()
@@ -164,10 +194,31 @@ def geocode_endpoint(req: GeocodeRequest):
     return result
 
 
+def _route_insets(route_doc, settings):
+    out = []
+    pl = route_doc.get("polyline") or []
+    if len(pl) < 2:
+        return out
+    pts = [(p["lat"], p["lon"]) for p in pl]
+    cum = [p["mile"] for p in pl]
+    for aid in settings.get("attached_area_ids") or []:
+        a = db.areas.find_one({"_id": aid})
+        if not a:
+            continue
+        t = a["transform"]
+        clat = t["lat0"] + (t["width_m"] * a["aspect"] / 2) / 111320.0
+        clon = t["lon0"] + (t["width_m"] / 2) / (t["k"] * 111320.0)
+        mile, off, _ = project_point(pts, cum, (clat, clon))
+        if off < 20:
+            out.append({"mile": round(mile, 2), "label": f"See area map: {a['title']}"})
+    return out
+
+
 @api.post("/pages")
 def pages_endpoint(req: PagesRequest):
     doc = _get_route(req.route_id)
     settings = req.settings.model_dump()
+    settings["insets"] = _route_insets(doc, settings)
     pages = compute_pages(doc, settings["max_pages"])
     out = []
     crowded_any = False
@@ -179,10 +230,109 @@ def pages_endpoint(req: PagesRequest):
             "road_name": doc["road_name"], "region": doc["region"], "zero_label": doc["zero_label"]}
 
 
+class AreaBuildRequest(BaseModel):
+    region: str
+    mode: str = "downtown"
+    query: str
+    radius_ft: int = 1320
+    include_buildings: bool = False
+
+
+class AreaMarker(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4())[:8])
+    x: float
+    y: float
+    label: str = ""
+    icon: str = "star"
+    color: str = ""
+    note: str = ""
+
+
+class AreaExportRequest(BaseModel):
+    area_id: str
+    settings: Settings = Settings()
+    markers: List[AreaMarker] = []
+
+
+class LocateRequest(BaseModel):
+    query: str
+
+
+@api.post("/areas/build")
+def areas_build(req: AreaBuildRequest):
+    try:
+        area = build_area(req.region.strip(), req.mode, req.query.strip(), req.radius_ft, req.include_buildings)
+    except AreaError as e:
+        raise HTTPException(status_code=422, detail=e.message)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    area_id = str(uuid.uuid4())
+    db.areas.replace_one({"_id": area_id}, {"_id": area_id, **area,
+                         "created_at": datetime.now(timezone.utc).isoformat()}, upsert=True)
+    return {"area_id": area_id, **area}
+
+
+def _get_area(area_id):
+    doc = db.areas.find_one({"_id": area_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Area map not found. Rebuild it first.")
+    return doc
+
+
+@api.get("/areas/{area_id}")
+def get_area(area_id: str):
+    doc = _get_area(area_id)
+    return {"area_id": area_id, **{k: v for k, v in doc.items() if k != "_id"}}
+
+
+@api.post("/areas/{area_id}/locate")
+def area_locate(area_id: str, req: LocateRequest):
+    doc = _get_area(area_id)
+    try:
+        return locate_in_area(doc, req.query.strip())
+    except AreaError as e:
+        raise HTTPException(status_code=404, detail=e.message)
+
+
+@api.post("/areas/{area_id}/places")
+def area_places(area_id: str, req: PlacesRequest):
+    doc = _get_area(area_id)
+    try:
+        places = find_places_in_area(doc, req.group)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    return {"group": req.group, "places": places}
+
+
+@api.post("/export/area-pdf")
+def export_area_pdf(req: AreaExportRequest):
+    doc = _get_area(req.area_id)
+    pdf_bytes = render_area_pdf(doc, req.settings.model_dump(), [m.model_dump() for m in req.markers])
+    fname = doc["title"].replace(" ", "_").lower() + "_area_map.pdf"
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+def _area_attachments(settings):
+    jobs = []
+    for aid in settings.get("attached_area_ids") or []:
+        adoc = db.areas.find_one({"_id": aid})
+        if not adoc:
+            continue
+        ap = next((d for d in db.projects.find() if d.get("area_id") == aid), None)
+        jobs.append({"area": adoc, "markers": (ap or {}).get("markers", [])})
+    return jobs
+
+
 @api.post("/export/pdf")
 def export_pdf(req: ExportRequest):
     doc = _get_route(req.route_id)
-    pdf_bytes = render_pdf(doc, req.settings.model_dump(), [m.model_dump() for m in req.markers])
+    settings = req.settings.model_dump()
+    settings["insets"] = _route_insets(doc, settings)
+    pdf_bytes = render_pdf(doc, settings, [m.model_dump() for m in req.markers],
+                           attachments=_area_attachments(settings))
     fname = doc["road_name"].replace(" ", "_").lower() + "_guide_map.pdf"
     return Response(content=pdf_bytes, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{fname}"'})
@@ -200,12 +350,23 @@ def export_batch(req: BatchExportRequest):
         p = db.projects.find_one({"_id": pid})
         if not p:
             continue
+        if p.get("type") == "area":
+            adoc = db.areas.find_one({"_id": p.get("area_id")})
+            if not adoc:
+                skipped.append(p["name"])
+                continue
+            jobs.append({"name": p["name"], "area": adoc, "settings": p.get("settings", {}),
+                         "markers": p.get("markers", [])})
+            continue
         doc = db.routes.find_one({"_id": p["route_id"]})
         if not doc:
             skipped.append(p["name"])
             continue
-        jobs.append({"name": p["name"], "route": doc, "settings": p.get("settings", {}),
-                     "markers": p.get("markers", [])})
+        settings = p.get("settings", {})
+        settings = {**settings, "insets": _route_insets(doc, settings)}
+        jobs.append({"name": p["name"], "route": doc, "settings": settings,
+                     "markers": p.get("markers", []),
+                     "attachments": _area_attachments(settings)})
     if not jobs:
         detail = "No exportable projects found."
         if skipped:
@@ -264,6 +425,21 @@ def import_projects(payload: ImportPayload):
     return {"imported": count, "routes": len(payload.routes)}
 
 
+@api.post("/projects/{pid}/duplicate")
+def duplicate_project(pid: str):
+    p = db.projects.find_one({"_id": pid})
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    new_id = str(uuid.uuid4())
+    doc = {"_id": new_id, "name": f"{p['name']} (copy)", "type": p.get("type", "strip"),
+           "route_id": p.get("route_id"), "area_id": p.get("area_id"),
+           "params": p.get("params", {}), "settings": p.get("settings", {}),
+           "markers": p.get("markers", []),
+           "updated_at": datetime.now(timezone.utc).isoformat()}
+    db.projects.insert_one(doc)
+    return {"id": new_id, "name": doc["name"]}
+
+
 @api.post("/projects/{pid}/share")
 def share_project(pid: str):
     p = db.projects.find_one({"_id": pid})
@@ -288,10 +464,18 @@ def shared_pdf(token: str):
     p = next((d for d in db.projects.find() if d.get("share_token") == token), None)
     if not p:
         raise HTTPException(status_code=404, detail="Share link not found or revoked.")
+    settings = Settings(**(p.get("settings") or {})).model_dump()
+    if p.get("type") == "area":
+        adoc = db.areas.find_one({"_id": p.get("area_id")})
+        if not adoc:
+            raise HTTPException(status_code=404, detail="The map data behind this link is no longer available.")
+        pdf_bytes = render_area_pdf(adoc, settings, p.get("markers", []))
+        fname = adoc["title"].replace(" ", "_").lower() + "_area_map.pdf"
+        return Response(content=pdf_bytes, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{fname}"'})
     doc = db.routes.find_one({"_id": p["route_id"]})
     if not doc:
         raise HTTPException(status_code=404, detail="The map data behind this link is no longer available.")
-    settings = Settings(**(p.get("settings") or {})).model_dump()
     pdf_bytes = render_pdf(doc, settings, p.get("markers", []))
     fname = doc["road_name"].replace(" ", "_").lower() + "_guide_map.pdf"
     return Response(content=pdf_bytes, media_type="application/pdf",
@@ -303,13 +487,21 @@ def get_shared(token: str):
     p = next((d for d in db.projects.find() if d.get("share_token") == token), None)
     if not p:
         raise HTTPException(status_code=404, detail="Share link not found or revoked.")
+    settings = Settings(**(p.get("settings") or {})).model_dump()
+    if p.get("type") == "area":
+        adoc = db.areas.find_one({"_id": p.get("area_id")})
+        if not adoc:
+            raise HTTPException(status_code=404, detail="The map data behind this link is no longer available.")
+        return {"type": "area", "name": p["name"], "settings": settings,
+                "area": {k: v for k, v in adoc.items() if k != "_id"},
+                "markers": p.get("markers", []),
+                "road_name": adoc["title"], "region": adoc.get("region", ""), "total_miles": 0}
     doc = db.routes.find_one({"_id": p["route_id"]})
     if not doc:
         raise HTTPException(status_code=404, detail="The map data behind this link is no longer available.")
-    settings = Settings(**(p.get("settings") or {})).model_dump()
     pages = compute_pages(doc, settings["max_pages"])
     out = [build_page(doc, page, settings, p.get("markers", [])) for page in pages]
-    return {"name": p["name"], "settings": settings, "road_name": doc["road_name"],
+    return {"type": "strip", "name": p["name"], "settings": settings, "road_name": doc["road_name"],
             "region": doc["region"], "zero_label": doc["zero_label"],
             "total_miles": doc["total_miles"], "pages": out}
 
@@ -317,8 +509,9 @@ def get_shared(token: str):
 @api.post("/projects")
 def save_project(req: ProjectSave):
     pid = str(uuid.uuid4())
-    doc = {"_id": pid, "name": req.name, "route_id": req.route_id, "params": req.params,
-           "settings": req.settings.model_dump(), "markers": [m.model_dump() for m in req.markers],
+    doc = {"_id": pid, "name": req.name, "type": req.type, "route_id": req.route_id,
+           "area_id": req.area_id, "params": req.params,
+           "settings": req.settings.model_dump(), "markers": req.markers,
            "updated_at": datetime.now(timezone.utc).isoformat()}
     db.projects.insert_one(doc)
     return {"id": pid, **{k: v for k, v in doc.items() if k != "_id"}}
@@ -326,8 +519,9 @@ def save_project(req: ProjectSave):
 
 @api.put("/projects/{pid}")
 def update_project(pid: str, req: ProjectSave):
-    doc = {"name": req.name, "route_id": req.route_id, "params": req.params,
-           "settings": req.settings.model_dump(), "markers": [m.model_dump() for m in req.markers],
+    doc = {"name": req.name, "type": req.type, "route_id": req.route_id,
+           "area_id": req.area_id, "params": req.params,
+           "settings": req.settings.model_dump(), "markers": req.markers,
            "updated_at": datetime.now(timezone.utc).isoformat()}
     res = db.projects.update_one({"_id": pid}, {"$set": doc})
     if res.matched_count == 0:
@@ -339,7 +533,8 @@ def update_project(pid: str, req: ProjectSave):
 def list_projects():
     out = []
     for d in db.projects.find().sort("updated_at", -1).limit(50):
-        out.append({"id": d["_id"], "name": d["name"], "route_id": d["route_id"],
+        out.append({"id": d["_id"], "name": d["name"], "type": d.get("type", "strip"),
+                    "route_id": d.get("route_id"), "area_id": d.get("area_id"),
                     "params": d.get("params", {}), "settings": d.get("settings", {}),
                     "markers": d.get("markers", []), "updated_at": d.get("updated_at"),
                     "shared": bool(d.get("share_token"))})

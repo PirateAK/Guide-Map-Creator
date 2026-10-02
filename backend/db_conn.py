@@ -10,8 +10,8 @@ def get_client_db():
     if _db is not None:
         return _client, _db
     if os.environ.get("USE_LOCAL_DB") == "1":
-        from localstore import LocalClient
-        path = os.environ.get("LOCAL_DB_PATH", os.path.join(os.path.expanduser("~"), "guide_map_creator.db"))
+        from localstore import LocalClient, default_db_path
+        path = os.environ.get("LOCAL_DB_PATH") or default_db_path()
         _client = LocalClient(path)
         _db = _client["local"]
     else:

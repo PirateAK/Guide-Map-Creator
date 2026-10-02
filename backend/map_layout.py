@@ -49,11 +49,13 @@ def _sup(n):
 ICON_GLYPH = {
     "lodging": "L", "parking": "P", "food": "F", "viewpoint": "V",
     "star": "\u2605", "info": "i", "trailhead": "T", "fuel": "G",
+    "camp": "C", "museum": "M", "medical": "+", "shop": "S",
 }
 
 ICON_LABELS = {
     "lodging": "Lodging", "parking": "Parking", "food": "Food", "viewpoint": "Viewpoint",
     "star": "Point of Interest", "info": "Info", "trailhead": "Trailhead", "fuel": "Fuel",
+    "camp": "Campground", "museum": "Museum", "medical": "Medical", "shop": "Shop",
 }
 
 ASSET_GLYPH = {"hospital": "H", "airport": "A", "park": "P"}
@@ -141,7 +143,8 @@ def page_items(route, page, settings, markers):
 
     items = []
     if toggles.get("mile_markers", True):
-        step = 1 if span <= 20 else (2 if span <= 45 else 5)
+        step_setting = str(settings.get("mile_step", "auto"))
+        step = int(step_setting) if step_setting in ("1", "2", "5") else (1 if span <= 20 else (2 if span <= 45 else 5))
         m = math.ceil(lo)
         while m <= math.floor(hi):
             if lo - 0.01 <= m <= hi + 0.01:
@@ -177,6 +180,10 @@ def page_items(route, page, settings, markers):
                       "note": (mk.get("note") or "").strip(),
                       "color": mk.get("color") or "",
                       "offset_miles": mk.get("offset_miles", 0), "side": mk.get("side", "above")})
+    for ins in settings.get("insets") or []:
+        if lo - 0.02 <= ins["mile"] <= hi + 0.02:
+            items.append({"kind": "inset", "t": t_of(ins["mile"]), "mile": ins["mile"],
+                          "label": ins["label"], "side": "below"})
     # zero point
     if lo <= 0 <= hi:
         items.append({"kind": "zero", "t": t_of(0), "mile": 0,
@@ -194,7 +201,7 @@ def page_items(route, page, settings, markers):
     return items, crowded, footnotes
 
 
-def page_elevation(route, page):
+def page_elevation(route, page, threshold=5.0):
     elevs = route.get("elevations") or []
     if len(elevs) < 2:
         return None
@@ -209,7 +216,7 @@ def page_elevation(route, page):
     )
     fts = [p["ft"] for p in out]
 
-    # steepest-grade callouts (>=5% sustained), top 3 per page
+    # steepest-grade callouts (>= threshold % sustained), top 3 per page
     runs = []
     cur = None
     for a, b in zip(out, out[1:]):
@@ -217,7 +224,7 @@ def page_elevation(route, page):
         if run < 0.02:
             continue
         g = (b["ft"] - a["ft"]) / (run * 5280) * 100
-        if abs(g) >= 5:
+        if abs(g) >= threshold:
             if cur and (a["t"] - cur["end_t"]) < 0.02 and (g > 0) == cur["up"]:
                 cur["end_t"] = b["t"]
                 cur["grade"] = max(cur["grade"], abs(g))
@@ -235,6 +242,45 @@ def page_elevation(route, page):
             break
     return {"points": [{"t": p["t"], "ft": p["ft"]} for p in out],
             "min_ft": min(fts), "max_ft": max(fts), "steep": steep}
+
+
+def page_path(route, page, smoothing=40):
+    """True-shape path for a page: [{t, x, y}] with x in [0,1] along axis, y perpendicular (u units)."""
+    pl = route.get("polyline") or []
+    s, e = page["start_mile"], page["end_mile"]
+    lo, hi = min(s, e), max(s, e)
+    pts = [p for p in pl if lo - 0.02 <= p["mile"] <= hi + 0.02]
+    if len(pts) < 3:
+        return None
+    k = math.cos(math.radians(pts[0]["lat"]))
+    raw = sorted(((p["mile"] - s) / (e - s), p["lon"] * k, p["lat"]) for p in pts)
+    n = 120
+    rs, j = [], 0
+    for i in range(n):
+        t = i / (n - 1)
+        while j < len(raw) - 2 and raw[j + 1][0] < t:
+            j += 1
+        a, b = raw[j], raw[j + 1]
+        f = 0.0 if b[0] == a[0] else max(0.0, min(1.0, (t - a[0]) / (b[0] - a[0])))
+        rs.append([t, a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])])
+    win = 1 + 2 * int(round(max(0, min(100, smoothing or 0)) / 100 * 12))
+    if win > 1:
+        half = win // 2
+        for col in (1, 2):
+            vals = [r[col] for r in rs]
+            for i in range(n):
+                a0, a1 = max(0, i - half), min(n, i + half + 1)
+                rs[i][col] = sum(vals[a0:a1]) / (a1 - a0)
+    x0, y0 = rs[0][1], rs[0][2]
+    ang = math.atan2(rs[-1][2] - y0, rs[-1][1] - x0)
+    ca, sa = math.cos(-ang), math.sin(-ang)
+    rot = [(t, (x - x0) * ca - (y - y0) * sa, (x - x0) * sa + (y - y0) * ca) for t, x, y in rs]
+    xmin, xmax = min(r[1] for r in rot), max(r[1] for r in rot)
+    span = (xmax - xmin) or 1e-9
+    norm = [(t, (x - xmin) / span, y / span) for t, x, y in rot]
+    ymax = max(abs(y) for _, _, y in norm) or 1e-9
+    yscale = min(1.0, 0.10 / ymax)
+    return [{"t": round(t, 4), "x": round(x, 4), "y": round(y * yscale, 4)} for t, x, y in norm]
 
 
 def _page_bearing(route, page):
@@ -259,7 +305,11 @@ def build_page(route, page, settings, markers):
     items, crowded, footnotes = page_items(route, page, settings, markers)
     elevation = None
     if settings.get("toggles", {}).get("elevation", True):
-        elevation = page_elevation(route, page)
+        try:
+            threshold = max(0.5, float(settings.get("grade_threshold", 5) or 5))
+        except (TypeError, ValueError):
+            threshold = 5.0
+        elevation = page_elevation(route, page, threshold)
     caption = (settings.get("page_notes") or {}).get(str(page["page_num"]), "").strip()[:160]
 
     glyphs = [f"{ICON_GLYPH.get(i, '?')} = {ICON_LABELS.get(i, i.title())}"
@@ -268,6 +318,10 @@ def build_page(route, page, settings, markers):
                for s in sorted({it.get("subtype") for it in items if it["kind"] == "asset"} - {None})]
     glyph_lines = ["  \u00b7  ".join(glyphs[i:i + 3]) for i in range(0, min(len(glyphs), 6), 3)]
 
+    path = None
+    if settings.get("view_mode") == "true":
+        path = page_path(route, page, settings.get("smoothing", 40))
+    bearing = _page_bearing(route, page) if settings.get("toggles", {}).get("compass", True) else None
     return {**page, "items": items, "crowded": crowded, "footnotes": footnotes,
             "elevation": elevation, "caption": caption, "glyph_lines": glyph_lines,
-            "bearing": _page_bearing(route, page)}
+            "path": path, "bearing": bearing}

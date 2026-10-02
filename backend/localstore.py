@@ -1,6 +1,24 @@
 import json
+import os
 import sqlite3
+import sys
 import threading
+
+
+def default_db_path():
+    """Portable mode: packaged .exe keeps its database next to the executable (thumb-drive friendly);
+    falls back to the user's home folder if that location isn't writable."""
+    if getattr(sys, "frozen", False):
+        exe_dir = os.path.dirname(sys.executable)
+        try:
+            probe = os.path.join(exe_dir, ".write_test")
+            with open(probe, "w") as f:
+                f.write("x")
+            os.remove(probe)
+            return os.path.join(exe_dir, "guide_map_creator.db")
+        except OSError:
+            pass
+    return os.path.join(os.path.expanduser("~"), "guide_map_creator.db")
 
 
 class LocalCursor:

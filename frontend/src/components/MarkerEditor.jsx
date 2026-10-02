@@ -5,7 +5,7 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
-import { BedDouble, SquareParking, UtensilsCrossed, Mountain, Star, Info, Signpost, Fuel, Trash2 } from "lucide-react";
+import { BedDouble, SquareParking, UtensilsCrossed, Mountain, Star, Info, Signpost, Fuel, Tent, Landmark, Cross, ShoppingBag, Trash2 } from "lucide-react";
 import { ICON_LABELS } from "../lib/mapTheme";
 
 const ICONS = [
@@ -17,7 +17,13 @@ const ICONS = [
   ["info", Info],
   ["trailhead", Signpost],
   ["fuel", Fuel],
+  ["camp", Tent],
+  ["museum", Landmark],
+  ["medical", Cross],
+  ["shop", ShoppingBag],
 ];
+
+export { ICONS };
 
 const MARKER_COLORS = ["#D97706", "#DC2626", "#2563EB", "#059669", "#7C3AED", "#DB2777", "#0D9488", "#475569"];
 

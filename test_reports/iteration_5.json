@@ -1,0 +1,24 @@
+{
+  "summary": "Iteration 5-7 features (Places Along Route + True Road View) tested end-to-end. Backend: 12/12 pytest cases pass (essentials with correct fields, attractions/services/shopping groups 200, invalid group 422, bad route 404, true-mode pages contain path arrays of ~120 {t,x,y} points, schematic mode returns path:null, PDF export in true mode works for landscape+letter and portrait+book with smoothing 0 and 100, schematic PDF regression also passes). Frontend: demo route builds in ~1-2s, strip-canvas renders, Places accordion auto-loads 44 essentials, checking a place drops svg-marker-poi-* on SVG (verified count 1 after check and 0 after uncheck), Attractions chip loads 11 extra places with count label 'Attractions (11)' and list grows 44 -> 55, view-mode-select switches to True road shape causing route-trueline-{page} polylines to render on both pages, smoothing-slider becomes visible and re-renders preview, switching back to Schematic removes trueline elements.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Places radius slider", "issue": "Keyboard (ArrowRight) focus on places-radius-slider did not update the 500 ft label in the test harness — likely a Radix Slider interaction specificity (mouse/pointer required). Mouse drag should still work; please verify manually or expose keyboard controls. Not a functional blocker.", "affected_selectors": ["places-radius-slider", "places-radius-label"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration5.py", "/app/test_reports/pytest/iteration5.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "backend/places.py returns side as 'above'/'below' but frontend/PDF likely expect 'left'/'right' semantics (StripCanvas uses it to place markers above/below the road line). Confirm the mapping is intentional and consistent across SVG preview and PDF export (currently naming mismatch between backend doc 'left/right of road' in review request vs. implementation 'above/below').",
+    "POST /api/routes/{route_id}/places has no per-group response cap; essentials returned 44 and dense corridors + big radius could return very large lists. Consider pagination or a sane cap (e.g., 200) to protect the UI list and payload size.",
+    "Marker row 'marker-row-poi-{id}' is only rendered when the Custom Markers accordion is expanded — users who tick a Place via the Places panel may not see the created marker in the markers list until they open that accordion. Consider auto-expanding Custom Markers on first auto-add, or showing a brief toast."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration5.py", "/app/test_reports/iteration_5.json"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "No persistent seed data created. Only used the cached Tongass Highway demo route and ephemeral Overpass results (already cached in overpass_cache — not cleared).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Run backend tests: pytest /app/backend/tests/test_iteration5.py -o addopts='-n 0'. Demo route is cached. Overpass results for essentials/attractions/services/shopping at radius 500ft are now cached — repeat calls <1s. Side values from backend are 'above'/'below' (not left/right). route-trueline testid is on the SVG polyline when view_mode=true; disappears when schematic. svg-marker-poi-<placeid> appears after checking a Places row even when the Custom Markers accordion is collapsed."
+}

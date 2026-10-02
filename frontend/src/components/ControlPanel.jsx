@@ -7,8 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion";
 import { Separator } from "./ui/separator";
 import { Checkbox } from "./ui/checkbox";
-import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download } from "lucide-react";
+import { Slider } from "./ui/slider";
+import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download, CopyPlus } from "lucide-react";
 import { ICON_LABELS } from "../lib/mapTheme";
+import { PlacesPanel } from "./PlacesPanel";
 
 const TOGGLE_DEFS = [
   ["mile_markers", "Mile markers"],
@@ -18,6 +20,7 @@ const TOGGLE_DEFS = [
   ["streams", "Stream / river crossings"],
   ["assets", "Airports, hospitals, parks"],
   ["elevation", "Elevation profile"],
+  ["compass", "North arrow (compass)"],
 ];
 
 const THEME_OPTIONS = [
@@ -32,6 +35,7 @@ export const ControlPanel = ({
   markers, onEditMarker, onDeleteMarker,
   projects, onSaveProject, onLoadProject, onDeleteProject, savingProject,
   onBatchExport, batchExporting, onShareProject, onExportProjects, onImportProjects, onRevokeShare,
+  onTogglePlace, onTogglePlaces, onDuplicateProject,
 }) => {
   const [address, setAddress] = useState("");
   const [mileVal, setMileVal] = useState("");
@@ -137,6 +141,31 @@ export const ControlPanel = ({
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-1.5">
+                <Label>Line style</Label>
+                <Select value={settings.view_mode || "schematic"} onValueChange={(v) => setSettings({ ...settings, view_mode: v })}>
+                  <SelectTrigger data-testid="view-mode-select"><SelectValue /></SelectTrigger>
+                  <SelectContent className="bg-white">
+                    <SelectItem value="schematic">Schematic (straight line)</SelectItem>
+                    <SelectItem value="true">True road shape</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {settings.view_mode === "true" && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label>Shape smoothing</Label>
+                    <span className="text-xs text-slate-500">{settings.smoothing ?? 40}</span>
+                  </div>
+                  <Slider
+                    data-testid="smoothing-slider"
+                    value={[settings.smoothing ?? 40]}
+                    min={0} max={100} step={5}
+                    onValueChange={([v]) => setSettings({ ...settings, smoothing: v })}
+                  />
+                  <p className="text-[11px] text-slate-400">0 = raw GPS trace · 100 = gentle curves</p>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-sm text-slate-700">PDF cover page</span>
                 <Switch
@@ -145,6 +174,27 @@ export const ControlPanel = ({
                   onCheckedChange={(v) => setSettings({ ...settings, include_cover: v })}
                 />
               </div>
+              {route && projects.some((p) => p.type === "area") && (
+                <div className="space-y-1.5 rounded-md border border-dashed border-slate-300 p-2.5">
+                  <Label className="text-xs font-semibold text-slate-600">Attach area maps to this PDF</Label>
+                  {projects.filter((p) => p.type === "area").map((p) => (
+                    <label key={p.id} className="flex items-center gap-2 text-sm text-slate-700">
+                      <Checkbox
+                        data-testid={`attach-area-${p.id}`}
+                        checked={(settings.attached_area_ids || []).includes(p.area_id)}
+                        onCheckedChange={(v) => {
+                          const cur = settings.attached_area_ids || [];
+                          setSettings({
+                            ...settings,
+                            attached_area_ids: v ? [...cur, p.area_id] : cur.filter((x) => x !== p.area_id),
+                          });
+                        }}
+                      />
+                      {p.name}
+                    </label>
+                  ))}
+                </div>
+              )}
             </AccordionContent>
           </AccordionItem>
 
@@ -152,16 +202,45 @@ export const ControlPanel = ({
             <AccordionTrigger className="text-sm font-semibold text-slate-800">Feature Layers</AccordionTrigger>
             <AccordionContent className="space-y-2.5 pt-1">
               {TOGGLE_DEFS.map(([key, label]) => (
-                <div key={key} className={`flex items-center justify-between ${key === "major_only" ? "pl-4" : ""}`}>
-                  <span className="text-sm text-slate-700">{label}</span>
-                  <Switch
-                    data-testid={`toggle-${key}`}
-                    checked={settings.toggles[key]}
-                    disabled={key === "major_only" && !settings.toggles.intersections}
-                    onCheckedChange={(v) => setSettings({ ...settings, toggles: { ...settings.toggles, [key]: v } })}
+                <React.Fragment key={key}>
+                  <div className={`flex items-center justify-between ${key === "major_only" ? "pl-4" : ""}`}>
+                    <span className="text-sm text-slate-700">{label}</span>
+                    <Switch
+                      data-testid={`toggle-${key}`}
+                      checked={settings.toggles[key]}
+                      disabled={key === "major_only" && !settings.toggles.intersections}
+                      onCheckedChange={(v) => setSettings({ ...settings, toggles: { ...settings.toggles, [key]: v } })}
+                    />
+                  </div>
+                  {key === "mile_markers" && settings.toggles.mile_markers && (
+                    <div className="flex items-center justify-between pl-4">
+                      <span className="text-sm text-slate-700">Mile tick spacing</span>
+                      <Select value={settings.mile_step || "auto"} onValueChange={(v) => setSettings({ ...settings, mile_step: v })}>
+                        <SelectTrigger className="h-8 w-32" data-testid="mile-step-select"><SelectValue /></SelectTrigger>
+                        <SelectContent className="bg-white">
+                          <SelectItem value="auto">Auto</SelectItem>
+                          <SelectItem value="1">Every 1 mi</SelectItem>
+                          <SelectItem value="2">Every 2 mi</SelectItem>
+                          <SelectItem value="5">Every 5 mi</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </React.Fragment>
+              ))}
+              {settings.toggles.elevation && (
+                <div className="flex items-center justify-between pl-4">
+                  <span className="text-sm text-slate-700">Steep grade ≥ (%)</span>
+                  <Input
+                    data-testid="grade-threshold-input"
+                    type="number"
+                    className="h-8 w-20 text-right"
+                    min="1" max="20" step="0.5"
+                    value={settings.grade_threshold ?? 5}
+                    onChange={(e) => setSettings({ ...settings, grade_threshold: Math.max(1, Math.min(20, parseFloat(e.target.value) || 5)) })}
                   />
                 </div>
-              ))}
+              )}
             </AccordionContent>
           </AccordionItem>
 
@@ -226,6 +305,17 @@ export const ControlPanel = ({
             </AccordionContent>
           </AccordionItem>
 
+          <AccordionItem value="places">
+            <AccordionTrigger className="text-sm font-semibold text-slate-800">Places Along Route</AccordionTrigger>
+            <AccordionContent className="pt-1">
+              {!route ? (
+                <p className="text-xs text-slate-500">Build a route first — then I'll find gas, food, lodging and more along it.</p>
+              ) : (
+                <PlacesPanel route={route} markers={markers} onTogglePlace={onTogglePlace} onTogglePlaces={onTogglePlaces} />
+              )}
+            </AccordionContent>
+          </AccordionItem>
+
           <AccordionItem value="projects">
             <AccordionTrigger className="text-sm font-semibold text-slate-800">Saved Projects</AccordionTrigger>
             <AccordionContent className="space-y-3 pt-1">
@@ -250,7 +340,11 @@ export const ControlPanel = ({
                   <button className="text-left flex-1 hover:text-blue-700 flex items-center gap-1.5" data-testid={`project-load-${p.id}`} onClick={() => onLoadProject(p)}>
                     <FolderOpen size={14} className="text-slate-400" />
                     <span className="font-medium text-slate-800">{p.name}</span>
+                    {p.type === "area" && <span className="rounded-full bg-emerald-100 px-1.5 text-[10px] text-emerald-700">area</span>}
                     <span className="text-xs text-slate-500">{p.markers.length} markers</span>
+                  </button>
+                  <button className="text-slate-400 hover:text-blue-600 mr-1.5" title="Duplicate project" data-testid={`project-duplicate-${p.id}`} onClick={() => onDuplicateProject(p)}>
+                    <CopyPlus size={14} />
                   </button>
                   <button className="text-slate-400 hover:text-blue-600 mr-1.5" title="Copy share link" data-testid={`project-share-${p.id}`} onClick={() => onShareProject(p)}>
                     <Link2 size={14} />

@@ -11,10 +11,13 @@ PAGE_SIZES = {"letter": (8.5, 11.0), "book": (6.0, 9.0), "tabloid": (11.0, 17.0)
 ASSET_GLYPH = {"hospital": "H", "airport": "A", "park": "P"}
 
 
-def render_pdf(route, settings, markers):
+def render_pdf(route, settings, markers, attachments=None):
     buf = io.BytesIO()
     with PdfPages(buf) as pdf:
         _emit_project(pdf, route, settings, markers)
+        for att in attachments or []:
+            from area_render import emit_area_page
+            emit_area_page(pdf, att["area"], settings, att.get("markers", []))
     buf.seek(0)
     return buf.read()
 
@@ -36,7 +39,8 @@ def _emit_project(pdf, route, settings, markers):
 
 
 def render_book(title, jobs):
-    """jobs: [{'name', 'route', 'settings', 'markers'}] -> combined guide-book PDF."""
+    """jobs: [{'name', 'route'|'area', 'settings', 'markers', 'attachments'?}] -> combined guide-book PDF."""
+    from area_render import emit_area_page
     buf = io.BytesIO()
     with PdfPages(buf) as pdf:
         s0 = jobs[0]["settings"]
@@ -46,7 +50,12 @@ def render_book(title, jobs):
         pdf.savefig(fig)
         plt.close(fig)
         for job in jobs:
+            if "area" in job:
+                emit_area_page(pdf, job["area"], job["settings"], job["markers"])
+                continue
             _emit_project(pdf, job["route"], job["settings"], job["markers"])
+            for att in job.get("attachments") or []:
+                emit_area_page(pdf, att["area"], job["settings"], att.get("markers", []))
     buf.seek(0)
     return buf.read()
 
@@ -66,8 +75,12 @@ def _render_book_cover(title, jobs, figsize):
     fig.text(0.5, 0.61, "CONTENTS", fontsize=8 * sc, color="#64748B", ha="center")
     y = 0.56
     for i, job in enumerate(jobs[:14], 1):
-        r = job["route"]
-        line = f"{i}.  {job['name']}  \u2014  {r['road_name']}, {r.get('region', '')}  ({r['total_miles']:.1f} mi)"
+        if "area" in job:
+            a = job["area"]
+            line = f"{i}.  {job['name']}  \u2014  {a['title']}, {a.get('region', '')}  (area map)"
+        else:
+            r = job["route"]
+            line = f"{i}.  {job['name']}  \u2014  {r['road_name']}, {r.get('region', '')}  ({r['total_miles']:.1f} mi)"
         fig.text(0.5, y, line, fontsize=9.5 * sc, color="#334155", ha="center")
         y -= 0.035
     _now = datetime.now(timezone.utc)
@@ -139,16 +152,39 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
         m0, m1 = 0.07, 0.93
         line_u = 0.5
 
-        def xy(t, u):
+        def xy_lin(t, u):
             return m0 + t * (m1 - m0), line_u + u
         ha_rot = 0
     else:
         m0, m1 = 0.88, 0.12
         line_u = 0.5
 
-        def xy(t, u):
+        def xy_lin(t, u):
             return line_u + u / aspect * 0.75, m0 + t * (m1 - m0)
         ha_rot = 0
+
+    path = built.get("path")
+    if path and len(path) > 1:
+        pix = []
+        for p_ in path:
+            X, Y = xy_lin(p_["x"], p_["y"])
+            pix.append((X * w, Y * h))
+        u_scale = h if landscape else w * 0.75 / aspect
+        n_path = len(path)
+
+        def xy(t, u):
+            ft = max(0.0, min(1.0, t)) * (n_path - 1)
+            i0 = min(n_path - 2, int(ft))
+            f = ft - i0
+            a, b = pix[i0], pix[i0 + 1]
+            px = a[0] + f * (b[0] - a[0])
+            py = a[1] + f * (b[1] - a[1])
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            ln = (dx * dx + dy * dy) ** 0.5 or 1.0
+            nx, ny = -dy / ln, dx / ln
+            return (px + u * u_scale * nx) / w, (py + u * u_scale * ny) / h
+    else:
+        xy = xy_lin
 
     # header
     fig.text(0.05, 0.965, route["road_name"], fontsize=pt(15), fontweight="bold", color="#0F172A", family="DejaVu Sans")
@@ -158,9 +194,14 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
     fig.text(0.95, 0.965, route.get("region", ""), fontsize=pt(9), color="#64748B", ha="right")
 
     # route line
-    p_start, p_end = xy(0, 0), xy(1, 0)
-    ax.plot([p_start[0], p_end[0]], [p_start[1], p_end[1]], color=C["line"], lw=5 * sc,
-            solid_capstyle="round", zorder=2)
+    if path and len(path) > 1:
+        line_xy = [xy_lin(p_["x"], p_["y"]) for p_ in path]
+        ax.plot([q[0] for q in line_xy], [q[1] for q in line_xy], color=C["line"], lw=5 * sc,
+                solid_capstyle="round", solid_joinstyle="round", zorder=2)
+    else:
+        p_start, p_end = xy(0, 0), xy(1, 0)
+        ax.plot([p_start[0], p_end[0]], [p_start[1], p_end[1]], color=C["line"], lw=5 * sc,
+                solid_capstyle="round", zorder=2)
 
     def draw_perp(t, u1, u2, color, lw=0.8 * sc, ls="-"):
         a, b = xy(t, u1), xy(t, u2)
@@ -224,6 +265,13 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
                     ha="center", va="center", fontweight="bold", zorder=5)
             draw_perp(t, u_pt + sgn * 0.012, u_lab * 0.9, c, lw=0.5 * sc)
             ax.text(lx, ly, it["label"], fontsize=pt(6.2), color=c, ha=ha, va=va)
+        elif kind == "inset":
+            c = "#64748B"
+            px, py = xy(t, 0)
+            ax.scatter([px], [py], s=52 * sc * sc, marker="s", facecolor="white", edgecolor=c,
+                       lw=1.2 * sc, zorder=4)
+            draw_perp(t, -0.014, u_lab * 0.88, c, lw=0.6 * sc, ls=(0, (2, 2)))
+            ax.text(lx, ly, it["label"], fontsize=pt(6.2), color=c, style="italic", ha=ha, va=va)
         elif kind == "marker":
             c = it.get("color") or C["marker"]
             offline = it.get("mode") == "offline"
@@ -243,7 +291,7 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
     if built.get("bearing") is not None:
         _draw_compass(ax, built["bearing"], landscape, sc, w, h)
     if built.get("elevation"):
-        _draw_elevation(ax, built["elevation"], xy, sc)
+        _draw_elevation(ax, built["elevation"], xy_lin, sc)
     if built.get("footnotes"):
         _draw_footnotes(ax, built["footnotes"], landscape, sc, C)
     if built.get("caption"):
