@@ -237,7 +237,9 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
             ax.text(lx, ly, it["label"], fontsize=pt(6.6),
                     color=it.get("color") or C["marker_label"], fontweight="bold", ha=ha, va=va)
 
-    _draw_legend(fig, ax, landscape, sc, C, settings.get("legend_note", ""))
+    _draw_legend(fig, ax, landscape, sc, C, settings.get("legend_note", ""), built.get("glyph_lines"))
+    if built.get("bearing") is not None:
+        _draw_compass(ax, built["bearing"], landscape, sc, w, h)
     if built.get("elevation"):
         _draw_elevation(ax, built["elevation"], xy, sc)
     if built.get("footnotes"):
@@ -249,6 +251,25 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
         fig.text(0.5, 0.015, "Dense page \u2014 consider increasing the page count for readability.",
                  fontsize=pt(6.5), color="#B45309", ha="center", style="italic")
     return fig
+
+
+def _draw_compass(ax, bearing, landscape, sc, w, h):
+    import math
+    bp = bearing if landscape else bearing - 90  # paper angle of north, CCW from +x (y-up)
+    rad = math.radians(bp)
+    cx, cy = 0.955, 0.875
+    half = 0.17  # inches
+    dx, dy = half * math.cos(rad) / w, half * math.sin(rad) / h
+    from matplotlib.patches import Ellipse
+    r_in = 0.26
+    ax.add_patch(Ellipse((cx, cy), 2 * r_in / w, 2 * r_in / h, facecolor="white",
+                         edgecolor="#CBD5E1", lw=0.8 * sc, zorder=8))
+    ax.annotate("", xy=(cx + dx, cy + dy), xytext=(cx - dx, cy - dy),
+                arrowprops=dict(arrowstyle="-|>", color="#334155", lw=1.1 * sc,
+                                mutation_scale=9 * sc), zorder=9)
+    nx, ny = cx + (half + 0.1) * math.cos(rad) / w, cy + (half + 0.1) * math.sin(rad) / h
+    ax.text(nx, ny, "N", fontsize=6.5 * sc, fontweight="bold", color="#334155",
+            ha="center", va="center", zorder=9)
 
 
 def _draw_elevation(ax, elevation, xy, sc):
@@ -295,8 +316,11 @@ def _draw_footnotes(ax, footnotes, landscape, sc, C):
                 color="#334155", zorder=9)
 
 
-def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS, note=""):
+def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS, note="", extra_lines=None):
     note = (note or "").strip()[:90]
+    lines = [(l, False) for l in (extra_lines or [])]
+    if note:
+        lines.append((note, True))
     def pt(x):
         return x * sc
 
@@ -310,8 +334,8 @@ def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS, note=""):
     ]
     x0, y0 = (0.045, 0.045) if landscape else (0.045, 0.035)
     bw, bh = (0.26, 0.145) if landscape else (0.42, 0.115)
-    if note:
-        bh += 0.028 if landscape else 0.022
+    row_h = 0.024 if landscape else 0.02
+    bh += row_h * len(lines)
     ax.add_patch(plt.Rectangle((x0, y0), bw, bh, facecolor="white", edgecolor="#CBD5E1",
                                lw=0.8 * sc, zorder=8))
     ax.text(x0 + 0.012, y0 + bh - 0.022, "LEGEND", fontsize=pt(6.5), fontweight="bold",
@@ -322,6 +346,7 @@ def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS, note=""):
         ey = y0 + bh - 0.047 - row * 0.032
         ax.add_patch(plt.Rectangle((ex, ey - 0.005), 0.014, 0.011, facecolor=c, zorder=9))
         ax.text(ex + 0.021, ey, label, fontsize=pt(5.4), color="#334155", va="center", zorder=9)
-    if note:
-        ax.text(x0 + 0.012, y0 + 0.014, note, fontsize=pt(5.2), color="#64748B",
-                style="italic", zorder=9)
+    for i, (txt, italic) in enumerate(lines):
+        y = y0 + 0.014 + (len(lines) - 1 - i) * row_h
+        ax.text(x0 + 0.012, y, txt, fontsize=pt(5.2), color="#64748B",
+                style="italic" if italic else "normal", zorder=9)

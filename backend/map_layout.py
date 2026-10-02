@@ -51,6 +51,14 @@ ICON_GLYPH = {
     "star": "\u2605", "info": "i", "trailhead": "T", "fuel": "G",
 }
 
+ICON_LABELS = {
+    "lodging": "Lodging", "parking": "Parking", "food": "Food", "viewpoint": "Viewpoint",
+    "star": "Point of Interest", "info": "Info", "trailhead": "Trailhead", "fuel": "Fuel",
+}
+
+ASSET_GLYPH = {"hospital": "H", "airport": "A", "park": "P"}
+ASSET_LABELS = {"hospital": "Hospital", "airport": "Airport", "park": "Park"}
+
 
 def compute_pages(route, max_pages=2):
     """Pages never cross mile 0. Negative (from start landmark) pages first, descending from 0."""
@@ -229,11 +237,37 @@ def page_elevation(route, page):
             "min_ft": min(fts), "max_ft": max(fts), "steep": steep}
 
 
+def _page_bearing(route, page):
+    pl = route.get("polyline") or []
+    if len(pl) < 2:
+        return None
+    from geometry import bearing_deg
+
+    def pt_at(m):
+        for p in pl:
+            if p["mile"] >= m:
+                return (p["lat"], p["lon"])
+        return (pl[-1]["lat"], pl[-1]["lon"])
+
+    a, b = pt_at(page["start_mile"]), pt_at(page["end_mile"])
+    if a == b:
+        return None
+    return round(bearing_deg(a, b), 1)
+
+
 def build_page(route, page, settings, markers):
     items, crowded, footnotes = page_items(route, page, settings, markers)
     elevation = None
     if settings.get("toggles", {}).get("elevation", True):
         elevation = page_elevation(route, page)
     caption = (settings.get("page_notes") or {}).get(str(page["page_num"]), "").strip()[:160]
+
+    glyphs = [f"{ICON_GLYPH.get(i, '?')} = {ICON_LABELS.get(i, i.title())}"
+              for i in sorted({it["icon"] for it in items if it["kind"] == "marker"})]
+    glyphs += [f"{ASSET_GLYPH.get(s, '?')} = {ASSET_LABELS.get(s, s.title())}"
+               for s in sorted({it.get("subtype") for it in items if it["kind"] == "asset"} - {None})]
+    glyph_lines = ["  \u00b7  ".join(glyphs[i:i + 3]) for i in range(0, min(len(glyphs), 6), 3)]
+
     return {**page, "items": items, "crowded": crowded, "footnotes": footnotes,
-            "elevation": elevation, "caption": caption}
+            "elevation": elevation, "caption": caption, "glyph_lines": glyph_lines,
+            "bearing": _page_bearing(route, page)}

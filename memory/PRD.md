@@ -72,6 +72,10 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Marker colors: Marker.color field, 8-swatch picker in editor, color applied to circle/branch/label in SVG + PDF, color dot in marker list rows
 - Page notes: settings.page_notes {page_num: caption}; dashed caption input under each preview page; italic caption rendered bottom-center of page in SVG + PDF (160-char cap via build_page "caption")
 
+## Iteration 9 (Jun 2026 — verified via curl + PDF render + UI automation)
+- Marker legend: build_page emits glyph_lines ("L = Lodging · F = Food …") from marker icons + asset subtypes actually on the page; rendered as extra rows inside the legend box (PDF _draw_legend extra_lines + SVG legLines), box auto-grows
+- North arrow: build_page computes per-page chord bearing from the stored polyline ("bearing"); compass circle with N arrow top-right of each page in PDF (_draw_compass, aspect-corrected Ellipse) and SVG; portrait rotates −90°; approximate by design (schematic map)
+
 ## Backlog / Future (P1/P2)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass

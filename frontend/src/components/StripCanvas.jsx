@@ -203,9 +203,11 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   });
 
   const note = (settings.legend_note || "").trim().slice(0, 90);
+  const legLines = [...(page.glyph_lines || []).map((l) => [l, false]), ...(note ? [[note, true]] : [])];
   const legX = W * 0.045;
   const legBase = landscape ? H * 0.145 : H * 0.115;
-  const legH = legBase + (note ? (landscape ? 0.028 : 0.022) * H : 0);
+  const legRowH = (landscape ? 0.024 : 0.02) * H;
+  const legH = legBase + legRowH * legLines.length;
   const legY = H - H * 0.045 - legH;
   const legW = landscape ? W * 0.26 : W * 0.42;
 
@@ -318,12 +320,48 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
               </g>
             );
           })}
-          {note && (
-            <text data-testid="legend-note" x={legX + 12} y={legY + legH - 12} fontSize={FSc(5.2)} fill="#64748B" fontStyle="italic">
-              {note}
+          {legLines.map(([txt, italic], i) => (
+            <text
+              key={`legline-${i}`}
+              data-testid={italic ? "legend-note" : `legend-glyph-line-${i}`}
+              x={legX + 12}
+              y={legY + legH - 10 - (legLines.length - 1 - i) * legRowH}
+              fontSize={FSc(5.2)}
+              fill="#64748B"
+              fontStyle={italic ? "italic" : "normal"}
+            >
+              {txt}
             </text>
-          )}
+          ))}
         </g>
+        {page.bearing != null && (() => {
+          const bp = landscape ? page.bearing : page.bearing - 90;
+          const rad = (bp * Math.PI) / 180;
+          const cx = W * 0.955;
+          const cy = H * 0.115;
+          const half = 17 * sc;
+          const dx = half * Math.cos(rad);
+          const dy = -half * Math.sin(rad);
+          const tipX = cx + dx;
+          const tipY = cy + dy;
+          const headA = rad + Math.PI * 0.86;
+          const headB = rad - Math.PI * 0.86;
+          const hl = 6 * sc;
+          return (
+            <g data-testid={`compass-${page.page_num}`}>
+              <circle cx={cx} cy={cy} r={26 * sc} fill="white" stroke="#CBD5E1" strokeWidth={1 * sc} />
+              <line x1={cx - dx} y1={cy - dy} x2={tipX} y2={tipY} stroke="#334155" strokeWidth={1.4 * sc} />
+              <polygon
+                points={`${tipX},${tipY} ${tipX + hl * Math.cos(headA)},${tipY - hl * Math.sin(headA)} ${tipX + hl * Math.cos(headB)},${tipY - hl * Math.sin(headB)}`}
+                fill="#334155"
+              />
+              <text x={cx + (half + 10 * sc) * Math.cos(rad)} y={cy - (half + 10 * sc) * Math.sin(rad)} fontSize={FSc(6.5)} fontWeight="700" fill="#334155" textAnchor="middle" dy="0.35em">
+                N
+              </text>
+            </g>
+          );
+        })()}
+
         {page.caption && (
           <text data-testid={`page-caption-${page.page_num}`} x={W / 2} y={H - H * 0.028} fontSize={FSc(7.2)} fill="#334155" fontStyle="italic" textAnchor="middle">
             {page.caption}
