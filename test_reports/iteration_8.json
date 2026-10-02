@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 8: Full backend + frontend test of 5 new features (demo seed, custom theming, zoom boxes, region pause/resume/cancel, region pack export/import) plus offline area build and regressions. Backend: 16/16 pytest in test_iteration8.py pass. Frontend: Playwright validated all new UI testids on Strip Map and Offline Data tabs.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration8.py",
+    "/app/test_reports/pytest/iteration_8.xml"
+  ],
+  "backend_coverage": {
+    "demo_seed": "POST /api/demo/seed returns {projects:2}, idempotent across repeated calls; /api/projects shows exactly 2 'Demo —' projects. Pages render on demo-route-tongass.",
+    "custom_theme": "POST /api/pages and /api/export/pdf accept settings.theme='custom', custom_theme={'line':'#1B4332'}, font='serif' and return 200 / valid PDF (%PDF magic bytes).",
+    "zoom_boxes": "POST /api/pages with settings.zoom_boxes=[{id:'z1',start_mile:0,end_mile:1.5,label:'Test'}] returns pages[0].zooms with t0/t1 and items. PDF export succeeds.",
+    "region_lifecycle": "pause/resume/cancel endpoints return 200 {ok:true}; unknown rid returns 404 on all three.",
+    "region_pack": "GET /api/regions/{rid}/export on ready Ketchikan returns format='gmc-region-pack' with region+chunks; POST /api/regions/import after delete returns {id,name}; re-listed region status=ready with counts intact. Export of loading region returns 422.",
+    "offline_area_build": "POST /api/areas/build (Ketchikan, Creek Street, 1000ft, buildings) completed in <25s from local region cache.",
+    "regression": "Default pages (2 pages), default PDF export, projects CRUD, share create/get/revoke all pass."
+  },
+  "frontend_coverage": {
+    "demo_pack_btn": "load-demo-pack-btn under Saved Projects adds 'Demo — Tongass Highway (AK-7)' (3 markers) and 'Demo — Downtown Ketchikan' (1 marker). Loading Tongass demo rendered 46 SVG elements with markers.",
+    "custom_theme_ui": "theme-select -> 'Custom colors' reveals custom-theme-editor; filling theme-color-line with #1B4332 propagates into DOM.",
+    "font_ui": "font-select -> 'Book serif' selectable; renders without error.",
+    "zoom_boxes_ui": "Inset Zoom Boxes accordion present. Adding From=0, To=1.5, Label='Test Zoom', clicking zoom-add-btn created zoom-row-1 and zoom-box-1-0 in the SVG preview. zoom-delete-1 removes both the row and the SVG box.",
+    "offline_panel": "Offline Data tab shows 2 region cards: Ketchikan (ready) with region-export-{id}, Saxman (loading, 42%) with region-pause-{id} and region-cancel-{id}. import-region-btn present. Resume button correctly hidden while loading."
+  },
+  "action_items": [],
+  "critical_code_review_comments": [
+    "AccordionTrigger needs to be targeted via role=button, not plain text selector, when writing Playwright tests (noted for future testing agents).",
+    "Saxman region shows 'Pause' / 'Cancel' while loading as expected; it is stuck because Overpass is unreachable from this pod (not a bug per request)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration8.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "None required (public APIs).",
+  "seed_data_creation": "Demo seed pack (2 demo projects, demo-route-tongass, demo-area-downtown-ketchikan) seeded via POST /api/demo/seed. Region pack export/import round-trip performed on 'Ketchikan (1 mi)' — region restored with same counts (roads 457, places 130, buildings 402). TEST_iter8_crud and TEST_iter8_share projects created and deleted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Use route_id 'demo-route-tongass' and area_id 'demo-area-downtown-ketchikan' for any strip/area test — bundled offline. 'Ketchikan (1 mi)' is the cached ready region. Overpass is unreachable so avoid new region preloads or non-cached builds. Accordion triggers in ControlPanel.jsx must be clicked via page.get_by_role('button', name='<AccordionTitle>') — text selector alone can match other spans. Zoom box testids follow pattern zoom-row-{id}, zoom-delete-{id}, zoom-box-{pageIdx+1}-{boxIdxInPage}. Font-select options: 'Clean sans-serif', 'Book serif', 'Typewriter'."
+}

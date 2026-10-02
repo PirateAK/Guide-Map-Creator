@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { ICON_GLYPH, ASSET_GLYPH, getTheme, legendEntries } from "../lib/mapTheme";
+import { ICON_GLYPH, ASSET_GLYPH, getTheme, legendEntries, FONT_STACKS } from "../lib/mapTheme";
 
 const PAGE_IN = { letter: [8.5, 11], book: [6, 9], tabloid: [11, 17], archd: [24, 36] };
 
@@ -20,7 +20,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   const { W, H, landscape } = dims(settings);
   const aspect = W / H;
   const sc = Math.max(1, Math.min(W, H) / 850);
-  const C = getTheme(settings.theme);
+  const C = getTheme(settings.theme, settings.custom_theme);
   const FSc = (pt) => FS(pt) * sc;
 
   const xyLin = (t, u) => {
@@ -91,6 +91,79 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   const handleClick = (e) => {
     const t = tFromEvent(e);
     onRouteClick(mileFromT(t));
+  };
+
+  const renderZoomBox = (z, zi) => {
+    const gray = "#64748B";
+    let bx, by, bwz, bhz;
+    if (landscape) {
+      bx = (zi === 0 ? 0.055 : 0.52) * W; by = 0.1 * H; bwz = 0.4 * W; bhz = 0.165 * H;
+    } else {
+      bx = 0.535 * W; by = (0.09 + zi * 0.155) * H; bwz = 0.42 * W; bhz = 0.135 * H;
+    }
+    const lxA = bx + 0.02 * W, lxB = bx + bwz - 0.02 * W;
+    const ly = by + bhz * 0.58;
+    const zx = (t) => lxA + Math.max(0, Math.min(1, t)) * (lxB - lxA);
+    const [a0x, a0y] = xy(z.t0, -0.02), [b0x, b0y] = xy(z.t0, 0.02);
+    const [a1x, a1y] = xy(z.t1, -0.02), [b1x, b1y] = xy(z.t1, 0.02);
+    const [mpx, mpy] = xy((z.t0 + z.t1) / 2, 0.028);
+    const tp = landscape ? [bx + bwz / 2, by + bhz] : [bx, by + bhz / 2];
+    const title = z.label || `DETAIL • MILE ${Math.abs(z.start_mile).toFixed(1)} – ${Math.abs(z.end_mile).toFixed(1)}`;
+    return (
+      <g key={`zoom-${zi}`} data-testid={`zoom-box-${page.page_num}-${zi}`}>
+        <line x1={a0x} y1={a0y} x2={b0x} y2={b0y} stroke={gray} strokeWidth={1.8 * sc} />
+        <line x1={a1x} y1={a1y} x2={b1x} y2={b1y} stroke={gray} strokeWidth={1.8 * sc} />
+        <line x1={mpx} y1={mpy} x2={tp[0]} y2={tp[1]} stroke={gray} strokeWidth={0.9 * sc} strokeDasharray="4,4" />
+        <rect x={bx} y={by} width={bwz} height={bhz} fill="white" stroke={gray} strokeWidth={1.4 * sc} />
+        <text x={bx + 0.012 * W} y={by + 17 * sc} fontSize={FSc(6)} fontWeight="700" fill="#334155">
+          {title.toUpperCase().slice(0, 48)}
+        </text>
+        <line x1={lxA} y1={ly} x2={lxB} y2={ly} stroke={C.line} strokeWidth={4.2 * sc} strokeLinecap="round" />
+        {(z.items || []).map((it, ii) => {
+          const x = zx(it.t);
+          const sgn = it.side === "above" ? 1 : -1;
+          const lane = Math.min(it.lane || 0, 2);
+          const yl = ly - sgn * (0.026 + lane * 0.018) * H;
+          const dy = sgn > 0 ? "0" : "0.8em";
+          if (it.kind === "mile_marker") {
+            return (
+              <g key={ii}>
+                <line x1={x} y1={ly - 5 * sc} x2={x} y2={ly + 5 * sc} stroke={C.mile_marker} strokeWidth={1.2 * sc} />
+                <text x={x} y={yl} fontSize={FSc(4.8)} fill={C.mile_marker} textAnchor="middle" dy={dy}>{it.label}</text>
+              </g>
+            );
+          }
+          const color = it.kind === "intersection" ? C.intersection
+            : it.kind === "stream" ? C.stream
+            : it.kind === "speed" ? C.speed
+            : it.kind === "asset" ? C.asset
+            : it.kind === "zero" ? "#0F172A"
+            : (it.color || C.marker);
+          return (
+            <g key={ii}>
+              <line x1={x} y1={ly - sgn * 7 * sc} x2={x} y2={yl + sgn * 3 * sc} stroke={color} strokeWidth={0.7 * sc} />
+              {it.kind === "marker" ? (
+                <>
+                  <circle cx={x} cy={ly} r={5 * sc} fill={color} stroke="white" strokeWidth={1 * sc} />
+                  <text x={x} y={ly} fontSize={FSc(4)} fontWeight="700" fill="white" textAnchor="middle" dy="0.35em">{ICON_GLYPH[it.icon] || "★"}</text>
+                </>
+              ) : it.kind === "zero" ? (
+                <circle cx={x} cy={ly} r={5.5 * sc} fill="white" stroke={C.line} strokeWidth={2 * sc} />
+              ) : it.kind === "speed" ? (
+                <rect x={x - 3 * sc} y={ly - 3 * sc} width={6 * sc} height={6 * sc} fill={color} stroke="white" strokeWidth={0.8} />
+              ) : it.kind === "stream" ? (
+                <rect x={x - 3 * sc} y={ly - 3 * sc} width={6 * sc} height={6 * sc} transform={`rotate(45 ${x} ${ly})`} fill={color} stroke="white" strokeWidth={0.8} />
+              ) : (
+                <circle cx={x} cy={ly} r={3.5 * sc} fill="white" stroke={color} strokeWidth={1.5 * sc} />
+              )}
+              <text x={x} y={yl} fontSize={FSc(4.8)} fill={color} fontWeight={it.kind === "marker" || it.kind === "zero" ? "700" : "400"} textAnchor="middle" dy={dy}>
+                {String(it.label || "").slice(0, 26)}
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    );
   };
 
   const [x0, y0] = xyLin(0, 0);
@@ -258,6 +331,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
         className="w-full h-auto block"
+        style={{ fontFamily: FONT_STACKS[settings.font] || FONT_STACKS.sans }}
         data-testid={`page-svg-${page.page_num}`}
       >
         <text x={W * 0.05} y={H * 0.05} fontSize={FSc(15)} fontWeight="800" fill="#0F172A">
@@ -411,6 +485,8 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
             </g>
           );
         })()}
+
+        {(page.zooms || []).map(renderZoomBox)}
 
         {page.caption && (
           <text data-testid={`page-caption-${page.page_num}`} x={W / 2} y={H - H * 0.028} fontSize={FSc(7.2)} fill="#334155" fontStyle="italic" textAnchor="middle">

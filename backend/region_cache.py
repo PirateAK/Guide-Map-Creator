@@ -11,8 +11,13 @@ from overpass_client import overpass_query
 logger = logging.getLogger(__name__)
 _, db = get_client_db()
 
-CHUNK = 2500
 _elev_bin_cache = {}
+_active = set()
+
+
+class StopPreload(Exception):
+    def __init__(self, action):
+        self.action = action
 
 
 def _tiles(s, w, n, e, max_side=0.075):
@@ -26,18 +31,6 @@ def _tiles(s, w, n, e, max_side=0.075):
                         s + (i + 1) * (n - s) / lat_steps, w + (j + 1) * (e - w) / lon_steps))
     return out
 
-
-def _fetch_tile(clauses_fn, tile, retries=3):
-    bb = f"({tile[0]:.4f},{tile[1]:.4f},{tile[2]:.4f},{tile[3]:.4f})"
-    q = f"[out:json][timeout:120];({clauses_fn(bb)});out body geom;"
-    last = None
-    for attempt in range(retries):
-        try:
-            return overpass_query(q).get("elements", [])
-        except RuntimeError as exc:
-            last = exc
-            time.sleep(8 * (attempt + 1))
-    raise RuntimeError(f"Map server kept timing out: {last}")
 
 HW_CLAUSES = lambda bb: f'way["highway"]{bb};'
 WATER_CLAUSES = lambda bb: f'way["waterway"~"river|stream|canal"]{bb};way["natural"="water"]{bb};'
@@ -57,6 +50,12 @@ TOUR_CLAUSES = lambda bb: (
 )
 BLD_CLAUSES = lambda bb: f'way["building"]{bb};'
 
+PHASES = [
+    ("hw", "Roads & trails", [HW_CLAUSES], 2, 40, True),
+    ("other", "Places & water", [WATER_CLAUSES, AMEN_CLAUSES, TOUR_CLAUSES], 42, 20, False),
+    ("bld", "Buildings", [BLD_CLAUSES], 62, 18, True),
+]
+
 
 def _slim(el):
     out = {"type": el["type"], "id": el["id"]}
@@ -73,18 +72,45 @@ def _slim(el):
     return out
 
 
-def _store_chunks(rid, prefix, elements):
-    size = 0
-    for i in range(0, max(1, len(elements)), CHUNK):
-        batch = elements[i:i + CHUNK]
-        doc = {"_id": f"{rid}:{prefix}:{i // CHUNK}", "rid": rid, "kind": prefix, "items": batch}
-        size += len(json.dumps(batch))
-        db.region_data.replace_one({"_id": doc["_id"]}, doc, upsert=True)
-    return size
-
-
 def _update(rid, **fields):
     db.regions.update_one({"_id": rid}, {"$set": fields})
+
+
+def _check_control(rid):
+    r = db.regions.find_one({"_id": rid}) or {}
+    if r.get("control") in ("pause", "cancel"):
+        raise StopPreload(r["control"])
+
+
+def _fetch_tile(clauses_fn, tile, rid, retries=3):
+    bb = f"({tile[0]:.4f},{tile[1]:.4f},{tile[2]:.4f},{tile[3]:.4f})"
+    q = f"[out:json][timeout:120];({clauses_fn(bb)});out body geom;"
+    last = None
+    for attempt in range(retries):
+        try:
+            return overpass_query(q).get("elements", [])
+        except RuntimeError as exc:
+            last = exc
+            for _ in range(8 * (attempt + 1)):
+                time.sleep(1)
+                _check_control(rid)
+    raise RuntimeError(f"Map server kept timing out: {last}")
+
+
+def _store_batch(rid, prefix, seq, batch):
+    doc = {"_id": f"{rid}:{prefix}:{seq}", "rid": rid, "kind": prefix, "items": batch}
+    db.region_data.replace_one({"_id": doc["_id"]}, doc, upsert=True)
+    return len(json.dumps(batch))
+
+
+def _clear_data(rid):
+    for d in list(db.region_data.find({"rid": rid})):
+        db.region_data.delete_one({"_id": d["_id"]})
+    _elev_bin_cache.pop(rid, None)
+
+
+def _dedup(items):
+    return list({(e["type"], e["id"]): e for e in items}.values())
 
 
 def _sample_elevation_points(hw_elements, max_samples=4200):
@@ -102,92 +128,117 @@ def _sample_elevation_points(hw_elements, max_samples=4200):
     return samples
 
 
-def _fetch_elevations(samples):
-    import requests
-    out = []
-    for i in range(0, len(samples), 100):
-        batch = samples[i:i + 100]
-        lats = ",".join(f"{p[0]:.5f}" for p in batch)
-        lons = ",".join(f"{p[1]:.5f}" for p in batch)
-        for attempt in range(3):
-            try:
-                r = requests.get("https://api.open-meteo.com/v1/elevation",
-                                 params={"latitude": lats, "longitude": lons}, timeout=25)
-                r.raise_for_status()
-                vals = r.json()["elevation"]
-                out.extend([round(batch[k][0], 5), round(batch[k][1], 5), vals[k]] for k in range(len(batch)))
-                break
-            except Exception:
-                if attempt == 2:
-                    raise
-                time.sleep(4)
-    return out
-
-
 def run_preload(rid):
+    _active.add(rid)
     try:
         region = db.regions.find_one({"_id": rid})
         b = region["bbox"]
         tiles = _tiles(b["s"], b["w"], b["n"], b["e"])
-        nt = len(tiles)
-        size = 0
-        counts = {}
+        ckpt = region.get("ckpt")
+        if not ckpt:
+            _clear_data(rid)
+            ckpt = {"phase": 0, "unit": 0, "seq": {}, "size": 0}
+        size = ckpt.get("size", 0)
 
-        _update(rid, step="Roads & trails", progress=2)
-        hw = []
-        for i, t in enumerate(tiles):
-            hw.extend(_fetch_tile(HW_CLAUSES, t))
-            _update(rid, progress=2 + int(38 * (i + 1) / nt))
-        hw = [_slim(e) for e in {e["id"]: e for e in hw if e.get("type") == "way"}.values()]
-        size += _store_chunks(rid, "hw", hw)
-        counts["roads"] = len(hw)
+        for pi, (prefix, step_name, fns, p0, pspan, ways_only) in enumerate(PHASES):
+            if ckpt["phase"] > pi:
+                continue
+            units = [(fn, t) for fn in fns for t in tiles]
+            nu = len(units)
+            start = ckpt["unit"] if ckpt["phase"] == pi else 0
+            seq = ckpt["seq"].get(prefix, 0)
+            _update(rid, step=step_name, progress=p0 + int(pspan * start / nu))
+            for ui in range(start, nu):
+                _check_control(rid)
+                els = _fetch_tile(units[ui][0], units[ui][1], rid)
+                keep = [e for e in els if e.get("type") == "way"] if ways_only else els
+                if keep:
+                    size += _store_batch(rid, prefix, seq, [_slim(e) for e in keep])
+                    seq += 1
+                ckpt = {"phase": pi, "unit": ui + 1, "seq": {**ckpt["seq"], prefix: seq}, "size": size}
+                _update(rid, ckpt=ckpt, size_bytes=size, progress=p0 + int(pspan * (ui + 1) / nu))
+            ckpt = {"phase": pi + 1, "unit": 0, "seq": ckpt["seq"], "size": size}
+            _update(rid, ckpt=ckpt)
 
-        _update(rid, step="Places & water", progress=42)
-        other = []
-        subs = [WATER_CLAUSES, AMEN_CLAUSES, TOUR_CLAUSES]
-        total_sub = len(subs) * nt
-        done_sub = 0
-        for fn in subs:
-            for t in tiles:
-                other.extend(_fetch_tile(fn, t))
-                done_sub += 1
-                _update(rid, progress=42 + int(18 * done_sub / total_sub))
-        dedup = {(e["type"], e["id"]): e for e in other}
-        other = [_slim(e) for e in dedup.values()]
-        size += _store_chunks(rid, "other", other)
-        counts["places"] = len(other)
-
-        _update(rid, step="Buildings", progress=62)
-        bld = []
-        for i, t in enumerate(tiles):
-            bld.extend(_fetch_tile(BLD_CLAUSES, t))
-            _update(rid, progress=62 + int(16 * (i + 1) / nt))
-        bld = [_slim(e) for e in {e["id"]: e for e in bld if e.get("type") == "way"}.values()]
-        size += _store_chunks(rid, "bld", bld)
-        counts["buildings"] = len(bld)
-
-        _update(rid, step="Elevation grid", progress=80)
+        import requests
+        _update(rid, step="Elevation grid", progress=82)
+        hw = _dedup(_load(rid, "hw"))
         samples = _sample_elevation_points(hw)
-        elev = _fetch_elevations(samples) if samples else []
-        size += _store_chunks(rid, "elev", elev)
-        counts["elevation_samples"] = len(elev)
+        nb = math.ceil(len(samples) / 100) if samples else 0
+        for bi in range(ckpt["seq"].get("elev", 0), nb):
+            _check_control(rid)
+            batch = samples[bi * 100:(bi + 1) * 100]
+            lats = ",".join(f"{p[0]:.5f}" for p in batch)
+            lons = ",".join(f"{p[1]:.5f}" for p in batch)
+            vals = None
+            for attempt in range(3):
+                try:
+                    r = requests.get("https://api.open-meteo.com/v1/elevation",
+                                     params={"latitude": lats, "longitude": lons}, timeout=25)
+                    r.raise_for_status()
+                    vals = r.json()["elevation"]
+                    break
+                except Exception:
+                    if attempt == 2:
+                        raise
+                    time.sleep(4)
+            rows = [[round(batch[k][0], 5), round(batch[k][1], 5), vals[k]] for k in range(len(batch))]
+            size += _store_batch(rid, "elev", bi, rows)
+            ckpt = {"phase": 3, "unit": 0, "seq": {**ckpt["seq"], "elev": bi + 1}, "size": size}
+            _update(rid, ckpt=ckpt, size_bytes=size, progress=82 + int(16 * (bi + 1) / nb))
         _elev_bin_cache.pop(rid, None)
 
-        _update(rid, status="ready", step="Done", progress=100, size_bytes=size, counts=counts)
+        counts = {"roads": len(hw),
+                  "places": len(_dedup(_load(rid, "other"))),
+                  "buildings": len(_dedup(_load(rid, "bld"))),
+                  "elevation_samples": len(_load(rid, "elev"))}
+        _update(rid, status="ready", step="Done", progress=100, size_bytes=size,
+                counts=counts, ckpt=None, control=None, error="")
         logger.info("Region %s preloaded: %s", rid, counts)
+    except StopPreload as sp:
+        if sp.action == "cancel":
+            delete_region(rid)
+            logger.info("Region %s canceled", rid)
+        else:
+            _update(rid, status="paused", step="Paused", control=None)
+            logger.info("Region %s paused", rid)
     except Exception as exc:
         logger.exception("Preload failed for %s", rid)
-        _update(rid, status="error", error=str(exc)[:300], step="Failed")
+        _update(rid, status="error", error=str(exc)[:300], step="Failed", control=None)
+    finally:
+        _active.discard(rid)
 
 
 def start_preload(rid):
+    if rid in _active:
+        return False
+    _active.add(rid)
     threading.Thread(target=run_preload, args=(rid,), daemon=True).start()
+    return True
+
+
+def request_pause(rid):
+    if rid in _active:
+        _update(rid, control="pause", step="Pausing\u2026")
+    else:
+        _update(rid, status="paused", step="Paused", control=None)
+
+
+def request_resume(rid):
+    _update(rid, status="loading", control=None, error="", step="Resuming\u2026")
+    start_preload(rid)
+
+
+def request_cancel(rid):
+    if rid in _active:
+        _update(rid, control="cancel", step="Canceling\u2026")
+    else:
+        delete_region(rid)
 
 
 def delete_region(rid):
     db.regions.delete_one({"_id": rid})
-    for d in list(db.region_data.find({"rid": rid})):
-        db.region_data.delete_one({"_id": d["_id"]})
+    _clear_data(rid)
 
 
 def make_region_doc(rid, name, lat, lon, radius_miles, place=""):
@@ -197,6 +248,47 @@ def make_region_doc(rid, name, lat, lon, radius_miles, place=""):
             "bbox": {"s": lat - dlat, "w": lon - dlon, "n": lat + dlat, "e": lon + dlon},
             "status": "loading", "progress": 0, "step": "Queued", "size_bytes": 0, "counts": {},
             "error": "", "created_at": datetime.now(timezone.utc).isoformat()}
+
+
+def _fix_stale():
+    """Threads die on restart: any region still 'loading' becomes resumable 'paused'."""
+    try:
+        for r in list(db.regions.find()):
+            if r.get("status") == "loading":
+                _update(r["_id"], status="paused", step="Paused (app restarted)", control=None)
+    except Exception:
+        pass
+
+
+_fix_stale()
+
+
+# ---------- export / import (region packs) ----------
+
+def export_region(rid):
+    r = db.regions.find_one({"_id": rid})
+    if not r or r.get("status") != "ready":
+        return None
+    chunks = [{"id": d["_id"], "kind": d["kind"], "items": d["items"]}
+              for d in db.region_data.find({"rid": rid})]
+    region = {k: v for k, v in r.items() if k not in ("ckpt", "control")}
+    return {"format": "gmc-region-pack", "version": 1, "region": region, "chunks": chunks}
+
+
+def import_region(region, chunks):
+    rid = region.get("_id") or region.get("id")
+    if not rid or not region.get("bbox"):
+        raise ValueError("Not a valid region pack file.")
+    delete_region(rid)
+    doc = {**region, "_id": rid, "status": "ready", "progress": 100, "step": "Done",
+           "control": None, "ckpt": None, "error": ""}
+    doc.pop("id", None)
+    db.regions.replace_one({"_id": rid}, doc, upsert=True)
+    for ch in chunks:
+        db.region_data.replace_one({"_id": ch["id"]},
+                                   {"_id": ch["id"], "rid": rid, "kind": ch["kind"], "items": ch["items"]},
+                                   upsert=True)
+    return rid, doc.get("name", "Region")
 
 
 # ---------- serving ----------
@@ -243,9 +335,15 @@ def _in_bbox(el, s, w, n, e):
 
 
 def _response(rid, prefixes, s, w, n, e):
-    els = []
+    els, seen = [], set()
     for p in prefixes:
-        els.extend(el for el in _load(rid, p) if _in_bbox(el, s, w, n, e))
+        for el in _load(rid, p):
+            k = (el["type"], el["id"])
+            if k in seen:
+                continue
+            seen.add(k)
+            if _in_bbox(el, s, w, n, e):
+                els.append(el)
     return {"elements": els, "from_region_cache": rid}
 
 

@@ -19,11 +19,11 @@
 
 ## CONFIRMED QUEUE (user approved Jun 2026, build next run)
 
-1. ~~Self-Hosted Map Server~~ → partially addressed by Offline Region Pre-loader (shipped); still an option for high-volume selling
-2. **Demo Seed Pack** — bundle polished sample projects into the .exe so customer demos look great instantly
-3. **App Branding** — business name, logo, license/about screen in the desktop app before selling
-4. **Inset Zoom Box** — draw the actual area-map rectangle on the strip map instead of just a callout marker
-5. **Verify Offline Serving** — once Overpass stops throttling, complete a full pre-load and confirm cache-served builds end-to-end
+1. **Demo Seed Pack** — bundle polished sample projects into the .exe so customer demos look great instantly
+2. **App Branding** — business name, logo, license/about screen in the desktop app before selling
+3. **Inset Zoom Box** — draw the actual area-map rectangle on the strip map instead of just a callout marker
+4. **Preload Verify** — USER is testing this himself: building the .exe locally and running an offline-region download on his PC. Collect his feedback (success/errors/speed) at next session before any fixes.
+5. Self-Hosted Map Server — deferred; partially addressed by the pre-loader, still an option for high-volume selling
 
 ## Other ideas (not yet queued)
 

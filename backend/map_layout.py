@@ -36,7 +36,11 @@ THEMES = {
 }
 
 
-def get_theme(name):
+def get_theme(name, custom=None):
+    if name == "custom":
+        safe = {k: v for k, v in (custom or {}).items()
+                if k in COLORS and isinstance(v, str) and v.startswith("#")}
+        return {**COLORS, **safe}
     return THEMES.get(name, COLORS)
 
 
@@ -201,6 +205,37 @@ def page_items(route, page, settings, markers):
     return items, crowded, footnotes
 
 
+def page_zooms(route, page, settings, markers):
+    """Detail (zoom) boxes whose mile range intersects this page. Max 2 per page."""
+    out = []
+    s, e = page["start_mile"], page["end_mile"]
+    lo, hi = min(s, e), max(s, e)
+    zmarkers = [{**m, "note": ""} for m in (markers or [])]
+    for zb in (settings.get("zoom_boxes") or []):
+        try:
+            a, b = float(zb.get("start_mile")), float(zb.get("end_mile"))
+        except (TypeError, ValueError):
+            continue
+        zlo, zhi = max(min(a, b), lo), min(max(a, b), hi)
+        if zhi - zlo < 0.05:
+            continue
+        zs, ze = (zlo, zhi) if e >= s else (zhi, zlo)
+        zpage = {"start_mile": zs, "end_mile": ze, "page_num": page["page_num"],
+                 "direction": page["direction"], "span": zhi - zlo}
+        zsettings = {**settings, "insets": [], "mile_step": "auto", "zoom_boxes": []}
+        zitems, _, _ = page_items(route, zpage, zsettings, zmarkers)
+        zitems = [i for i in zitems if i["kind"] != "inset"]
+        for it in zitems:
+            it["lane"] = min(it.get("lane", 0), 2)
+        t0 = (zs - s) / (e - s)
+        t1 = (ze - s) / (e - s)
+        out.append({"label": (zb.get("label") or "").strip(), "start_mile": zs, "end_mile": ze,
+                    "t0": round(min(t0, t1), 4), "t1": round(max(t0, t1), 4), "items": zitems})
+        if len(out) == 2:
+            break
+    return out
+
+
 def page_elevation(route, page, threshold=5.0):
     elevs = route.get("elevations") or []
     if len(elevs) < 2:
@@ -322,6 +357,7 @@ def build_page(route, page, settings, markers):
     if settings.get("view_mode") == "true":
         path = page_path(route, page, settings.get("smoothing", 40))
     bearing = _page_bearing(route, page) if settings.get("toggles", {}).get("compass", True) else None
+    zooms = page_zooms(route, page, settings, markers) if settings.get("zoom_boxes") else []
     return {**page, "items": items, "crowded": crowded, "footnotes": footnotes,
             "elevation": elevation, "caption": caption, "glyph_lines": glyph_lines,
-            "path": path, "bearing": bearing}
+            "path": path, "bearing": bearing, "zooms": zooms}

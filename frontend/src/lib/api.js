@@ -34,3 +34,9 @@ export const preloadRegion = (place, radiusMiles) =>
   axios.post(`${API}/regions/preload`, { place, radius_miles: radiusMiles }).then((r) => r.data);
 export const listRegions = () => axios.get(`${API}/regions`).then((r) => r.data);
 export const deleteRegion = (id) => axios.delete(`${API}/regions/${id}`).then((r) => r.data);
+export const pauseRegion = (id) => axios.post(`${API}/regions/${id}/pause`).then((r) => r.data);
+export const resumeRegion = (id) => axios.post(`${API}/regions/${id}/resume`).then((r) => r.data);
+export const cancelRegion = (id) => axios.post(`${API}/regions/${id}/cancel`).then((r) => r.data);
+export const exportRegion = (id) => axios.get(`${API}/regions/${id}/export`, { responseType: "blob" }).then((r) => r.data);
+export const importRegion = (payload) => axios.post(`${API}/regions/import`, payload).then((r) => r.data);
+export const seedDemo = () => axios.post(`${API}/demo/seed`).then((r) => r.data);

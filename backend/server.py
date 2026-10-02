@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,6 +62,9 @@ class Settings(BaseModel):
     attached_area_ids: List[str] = []
     area_title: str = ""
     area_subtitle: str = ""
+    custom_theme: dict = {}
+    font: str = "sans"
+    zoom_boxes: List[dict] = []
     toggles: Toggles = Toggles()
 
 
@@ -270,6 +274,87 @@ def regions_delete(rid: str):
         raise HTTPException(status_code=404, detail="Region not found")
     region_cache.delete_region(rid)
     return {"ok": True}
+
+
+def _region_or_404(rid):
+    r = db.regions.find_one({"_id": rid})
+    if not r:
+        raise HTTPException(status_code=404, detail="Region not found")
+    return r
+
+
+@api.post("/regions/{rid}/pause")
+def regions_pause(rid: str):
+    _region_or_404(rid)
+    region_cache.request_pause(rid)
+    return {"ok": True}
+
+
+@api.post("/regions/{rid}/resume")
+def regions_resume(rid: str):
+    r = _region_or_404(rid)
+    if r.get("status") == "ready":
+        return {"ok": True, "status": "ready"}
+    region_cache.request_resume(rid)
+    return {"ok": True, "status": "loading"}
+
+
+@api.post("/regions/{rid}/cancel")
+def regions_cancel(rid: str):
+    _region_or_404(rid)
+    region_cache.request_cancel(rid)
+    return {"ok": True}
+
+
+@api.get("/regions/{rid}/export")
+def regions_export(rid: str):
+    r = _region_or_404(rid)
+    pack = region_cache.export_region(rid)
+    if not pack:
+        raise HTTPException(status_code=422, detail="Only fully downloaded (ready) regions can be exported.")
+    fname = (r.get("name", "region").replace(" ", "_").replace("(", "").replace(")", "")) + ".gmcregion.json"
+    return Response(content=json.dumps(pack), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+class RegionPack(BaseModel):
+    format: str = ""
+    version: int = 1
+    region: dict
+    chunks: List[dict] = []
+
+
+@api.post("/regions/import")
+def regions_import(pack: RegionPack):
+    if pack.format != "gmc-region-pack":
+        raise HTTPException(status_code=422, detail="That file is not a region pack (.gmcregion.json).")
+    try:
+        rid, name = region_cache.import_region(pack.region, pack.chunks)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return {"id": rid, "name": name}
+
+
+@api.post("/demo/seed")
+def demo_seed():
+    path = Path(getattr(sys, "_MEIPASS", ROOT_DIR)) / "demo_pack.json"
+    if not path.exists():
+        path = ROOT_DIR / "demo_pack.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Demo pack is not bundled with this build.")
+    pack = json.loads(path.read_text())
+    for rid, r in (pack.get("routes") or {}).items():
+        db.routes.replace_one({"_id": rid}, {"_id": rid, **{k: v for k, v in r.items() if k != "_id"}}, upsert=True)
+    for aid, a in (pack.get("areas") or {}).items():
+        db.areas.replace_one({"_id": aid}, {"_id": aid, **{k: v for k, v in a.items() if k != "_id"}}, upsert=True)
+    n = 0
+    for p in pack.get("projects", []):
+        pid = p["id"]
+        doc = {"_id": pid, **{k: v for k, v in p.items() if k != "id"}}
+        doc.setdefault("updated_at", datetime.now(timezone.utc).isoformat())
+        db.projects.replace_one({"_id": pid}, doc, upsert=True)
+        n += 1
+    return {"projects": n}
 
 
 class AreaBuildRequest(BaseModel):

@@ -1,0 +1,24 @@
+# Next Session Queue (Guide Map Creator)
+
+## P0 — Guide Book Builder tab (user spec, Jun 2026)
+A 4th tab "Guide Book" to author complete printable/digital guide books, not just maps.
+- Page type picker: **Front Cover / Page (text+images) / Map / Back Cover**
+- After picking a type: a sheet editor with the page layout
+  - Type text directly on the sheet (title/body blocks)
+  - Import an image and **drag it** to position on the page
+  - Map page type: pick one of the saved map projects (strip or area) to place as the page
+- **Forced sequence**: pages build in order (1, 2, 3, …); "Save page" auto-loads the next blank page
+- Back/forward arrows to revisit & edit any earlier page
+- Re-select Front or Back cover any time to edit them
+- Export: digital PDF or print-ready PDF (existing matplotlib vector pipeline + page size/trim settings)
+- Storage: book document in projects DB (works in cloud Mongo AND desktop SQLite / thumb drive)
+- Images: desktop = store in local DB/folder next to exe; cloud = object storage (ask user) or embed
+  (chunked upload if cloud)
+
+## Carry-over backlog
+- Demo Seed Pack — DONE (this session)
+- App Branding / Map Theming — DONE (custom colors + fonts, this session)
+- Inset Zoom Box — DONE (this session)
+- Pause/Resume/Cancel offline downloads — DONE (this session)
+- Region pack export/import (preload regions for clients / downloadable packs) — DONE (this session)
+- P2: self-hosted Overpass for scale; accounts + libraries; payments; custom icon uploads

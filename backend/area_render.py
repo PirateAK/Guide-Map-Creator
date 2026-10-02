@@ -27,11 +27,13 @@ def render_area_pdf(area, settings, markers):
 
 
 def emit_area_page(pdf, area, settings, markers):
+    from pdf_render import _rc
     size = PAGE_SIZES.get(settings.get("page_size", "letter"), PAGE_SIZES["letter"])
     landscape = settings.get("orientation", "landscape") == "landscape"
     figsize = (size[1], size[0]) if landscape else size
-    C = get_theme(settings.get("theme", "classic"))
-    fig = _render_area(area, settings, markers or [], figsize, C)
+    C = get_theme(settings.get("theme", "classic"), settings.get("custom_theme"))
+    with _rc(settings):
+        fig = _render_area(area, settings, markers or [], figsize, C)
     pdf.savefig(fig)
     plt.close(fig)
 
@@ -53,7 +55,7 @@ def _render_area(area, settings, markers, figsize, C=COLORS):
     def pt(x):
         return x * sc
 
-    fig.text(0.05, 0.965, settings.get("area_title") or area["title"], fontsize=pt(15), fontweight="bold", color="#0F172A", family="DejaVu Sans")
+    fig.text(0.05, 0.965, settings.get("area_title") or area["title"], fontsize=pt(15), fontweight="bold", color="#0F172A")
     sub = settings.get("area_subtitle") or ("Area map \u2022 " + ("Park & trails" if area["mode"] == "park" else "Streets & detail"))
     fig.text(0.05, 0.935, sub, fontsize=pt(9), color="#475569")
     fig.text(0.95, 0.965, area.get("region", ""), fontsize=pt(9), color="#64748B", ha="right")
