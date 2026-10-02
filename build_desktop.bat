@@ -23,6 +23,7 @@ if errorlevel 1 goto :fail
 
 echo [3/3] Packaging GuideMapCreator.exe ...
 pyinstaller --noconfirm --onefile --name GuideMapCreator ^
+  --icon icon.ico ^
   --add-data "../frontend/build;frontend_build" ^
   --collect-data matplotlib ^
   --collect-all shapely ^

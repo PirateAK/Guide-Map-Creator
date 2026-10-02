@@ -10,6 +10,13 @@ os.environ.setdefault("CORS_ORIGINS", "*")
 
 BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 
+if sys.platform == "win32":
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetConsoleTitleW("Guide Map Creator")
+    except Exception:
+        pass
+
 import uvicorn
 from fastapi.staticfiles import StaticFiles
 

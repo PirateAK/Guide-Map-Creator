@@ -13,7 +13,7 @@ function dims(settings) {
 
 const FS = (pt) => pt * 1.39;
 
-function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMarkerClick, onMarkerDrag }) {
+function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMarkerClick, onMarkerDrag, readOnly }) {
   const svgRef = useRef(null);
   const dragRef = useRef(null);
   const [drag, setDrag] = useState(null);
@@ -180,8 +180,8 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
         <g
           key={`${key}-g`}
           data-testid={`svg-marker-${it.marker_id}`}
-          className={dragging ? "cursor-grabbing" : "cursor-grab"}
-          onPointerDown={(e) => startMarkerDrag(e, it.marker_id)}
+          className={readOnly ? "" : dragging ? "cursor-grabbing" : "cursor-grab"}
+          onPointerDown={readOnly ? undefined : (e) => startMarkerDrag(e, it.marker_id)}
         >
           <circle cx={px} cy={py} r={(dragging ? 9 : 7.5) * sc} fill={c} stroke="white" strokeWidth={1.6 * sc} />
           <text x={px} y={py} fontSize={FSc(5.8)} fontWeight="700" fill="white" textAnchor="middle" dy="0.35em" style={{ pointerEvents: "none" }}>
@@ -235,9 +235,9 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
           height={landscape ? 34 : y1 - y0}
           fill="#ffffff"
           fillOpacity={0.01}
-          className="cursor-crosshair"
+          className={readOnly ? "" : "cursor-crosshair"}
           data-testid={`route-clickline-${page.page_num}`}
-          onClick={handleClick}
+          onClick={readOnly ? undefined : handleClick}
         />
         <g style={{ pointerEvents: "none" }}>{els}</g>
         {markerEls}
@@ -334,8 +334,9 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   );
 }
 
-export const StripCanvas = ({ pagesData, settings, onRouteClick, onMarkerClick, onMarkerDrag }) => {
+export const StripCanvas = ({ pagesData, settings, onRouteClick, onMarkerClick, onMarkerDrag, readOnly = false }) => {
   if (!pagesData) return null;
+  const noop = () => {};
   return (
     <div className="space-y-6" data-testid="strip-canvas">
       {pagesData.pages.map((page) => (
@@ -346,9 +347,10 @@ export const StripCanvas = ({ pagesData, settings, onRouteClick, onMarkerClick, 
           roadName={pagesData.road_name}
           region={pagesData.region}
           nPages={pagesData.pages.length}
-          onRouteClick={onRouteClick}
-          onMarkerClick={onMarkerClick}
-          onMarkerDrag={onMarkerDrag}
+          onRouteClick={onRouteClick || noop}
+          onMarkerClick={onMarkerClick || noop}
+          onMarkerDrag={onMarkerDrag || noop}
+          readOnly={readOnly}
         />
       ))}
     </div>
