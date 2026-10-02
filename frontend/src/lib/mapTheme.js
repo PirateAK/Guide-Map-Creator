@@ -33,7 +33,32 @@ export const THEMES = {
   },
 };
 
-export const getTheme = (name) => THEMES[name] || COLORS;
+export const getTheme = (name, custom) => {
+  if (name === "custom") {
+    const safe = {};
+    Object.entries(custom || {}).forEach(([k, v]) => {
+      if (k in COLORS && typeof v === "string" && v.startsWith("#")) safe[k] = v;
+    });
+    return { ...COLORS, ...safe };
+  }
+  return THEMES[name] || COLORS;
+};
+
+export const FONT_STACKS = {
+  sans: "'Helvetica Neue', Arial, sans-serif",
+  serif: "Georgia, 'Times New Roman', serif",
+  mono: "'Courier New', Courier, monospace",
+};
+
+export const THEME_COLOR_KEYS = [
+  ["line", "Route line"],
+  ["intersection", "Intersections"],
+  ["speed", "Speed changes"],
+  ["stream", "Water"],
+  ["asset", "Assets"],
+  ["marker", "Markers"],
+  ["mile_marker", "Mile markers"],
+];
 
 export const ICON_GLYPH = {
   lodging: "L",

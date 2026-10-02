@@ -3,9 +3,9 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Button } from "./ui/button";
 import { Progress } from "./ui/progress";
-import { Loader2, DatabaseZap, Trash2, HardDriveDownload, CheckCircle2, TriangleAlert } from "lucide-react";
+import { Loader2, DatabaseZap, Trash2, HardDriveDownload, CheckCircle2, TriangleAlert, Pause, Play, X, Download, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { preloadRegion, listRegions, deleteRegion } from "../lib/api";
+import { preloadRegion, listRegions, deleteRegion, pauseRegion, resumeRegion, cancelRegion, exportRegion, importRegion } from "../lib/api";
 
 const PRESETS = [1, 5, 10];
 
@@ -15,6 +15,7 @@ export const OfflinePanel = () => {
   const [custom, setCustom] = useState("");
   const [regions, setRegions] = useState([]);
   const [starting, setStarting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const timerRef = useRef(null);
 
   const refresh = async () => {
@@ -26,16 +27,6 @@ export const OfflinePanel = () => {
       return [];
     }
   };
-
-  useEffect(() => {
-    refresh();
-    timerRef.current = setInterval(async () => {
-      const list = await refresh();
-      if (!list.some((r) => r.status === "loading")) clearInterval(timerRef.current);
-    }, 3000);
-    return () => clearInterval(timerRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const startPolling = () => {
     clearInterval(timerRef.current);
@@ -51,13 +42,21 @@ export const OfflinePanel = () => {
     }, 3000);
   };
 
+  useEffect(() => {
+    refresh().then((list) => {
+      if (list.some((r) => r.status === "loading")) startPolling();
+    });
+    return () => clearInterval(timerRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const effRadius = custom ? parseFloat(custom) : radius;
 
   const onStart = async () => {
     setStarting(true);
     try {
       await preloadRegion(place.trim(), effRadius);
-      toast.info("Pre-load started", { description: "Downloading roads, places, buildings and elevation in the background — keep working, this can take a few minutes." });
+      toast.info("Pre-load started", { description: "Downloading roads, places, buildings and elevation in the background — you can pause any time." });
       setPlace("");
       await refresh();
       startPolling();
@@ -78,15 +77,65 @@ export const OfflinePanel = () => {
     }
   };
 
-  const onRetry = async (r) => {
+  const onPause = async (r) => {
     try {
-      await deleteRegion(r.id);
-      await preloadRegion(r.place || r.name.replace(/\s*\(.*\)$/, ""), r.radius_miles);
-      toast.info("Retrying pre-load", { description: "Map servers free up over time — fingers crossed." });
+      await pauseRegion(r.id);
+      toast.info("Pausing download", { description: "It will stop after the current tile — resume any time, even after a restart." });
+      refresh();
+    } catch (e) {
+      toast.error("Pause failed", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const onResume = async (r) => {
+    try {
+      await resumeRegion(r.id);
+      toast.info("Resuming download", { description: "Picking up right where it left off." });
       await refresh();
       startPolling();
     } catch (e) {
-      toast.error("Retry failed", { description: e.response?.data?.detail || e.message });
+      toast.error("Resume failed", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const onCancel = async (r) => {
+    try {
+      await cancelRegion(r.id);
+      toast.success("Download canceled");
+      setTimeout(refresh, 1200);
+      refresh();
+    } catch (e) {
+      toast.error("Cancel failed", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const onExport = async (r) => {
+    try {
+      const blob = await exportRegion(r.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${r.name.replace(/[\s()]/g, "_")}.gmcregion.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Region pack exported", { description: "Share this file — import it on any other machine for instant offline maps." });
+    } catch (e) {
+      toast.error("Export failed", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const onImportFile = async (file) => {
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const payload = JSON.parse(text);
+      const res = await importRegion(payload);
+      toast.success(`Imported "${res.name}"`, { description: "Ready for offline use — no download needed." });
+      refresh();
+    } catch (e) {
+      toast.error("Import failed", { description: e.response?.data?.detail || "That file doesn't look like a region pack." });
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -141,15 +190,45 @@ export const OfflinePanel = () => {
                 {r.status === "ready" && <CheckCircle2 size={15} className="text-emerald-600" data-testid={`region-ready-${r.id}`} />}
                 {r.status === "error" && <TriangleAlert size={15} className="text-red-500" />}
                 {r.status === "loading" && <Loader2 size={14} className="animate-spin text-blue-600" />}
-                <button className="text-slate-400 hover:text-red-600" data-testid={`region-delete-${r.id}`} onClick={() => onDelete(r)}>
-                  <Trash2 size={14} />
-                </button>
+                {r.status === "paused" && <Pause size={14} className="text-amber-500" data-testid={`region-paused-${r.id}`} />}
+                {r.status === "ready" && (
+                  <button className="text-slate-400 hover:text-blue-600" title="Export region pack" data-testid={`region-export-${r.id}`} onClick={() => onExport(r)}>
+                    <Download size={14} />
+                  </button>
+                )}
+                {r.status !== "loading" && (
+                  <button className="text-slate-400 hover:text-red-600" data-testid={`region-delete-${r.id}`} onClick={() => onDelete(r)}>
+                    <Trash2 size={14} />
+                  </button>
+                )}
               </div>
             </div>
             {r.status === "loading" && (
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Progress value={r.progress} className="h-1.5" />
-                <p className="text-[11px] text-slate-500">{r.step}… {r.progress}%</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-slate-500 flex-1">{r.step}… {r.progress}%</p>
+                  <button type="button" data-testid={`region-pause-${r.id}`} onClick={() => onPause(r)}
+                    className="rounded-md border border-slate-300 px-2 py-0.5 text-[11px] text-slate-700 hover:border-amber-400 hover:text-amber-700 inline-flex items-center gap-1">
+                    <Pause size={10} /> Pause
+                  </button>
+                  <button type="button" data-testid={`region-cancel-${r.id}`} onClick={() => onCancel(r)}
+                    className="rounded-md border border-slate-300 px-2 py-0.5 text-[11px] text-slate-700 hover:border-red-400 hover:text-red-700 inline-flex items-center gap-1">
+                    <X size={10} /> Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+            {r.status === "paused" && (
+              <div className="space-y-1.5">
+                <Progress value={r.progress} className="h-1.5" />
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-amber-600 flex-1">{r.step} — {r.progress}% done</p>
+                  <button type="button" data-testid={`region-resume-${r.id}`} onClick={() => onResume(r)}
+                    className="rounded-md border border-slate-300 px-2 py-0.5 text-[11px] text-slate-700 hover:border-emerald-400 hover:text-emerald-700 inline-flex items-center gap-1">
+                    <Play size={10} /> Resume
+                  </button>
+                </div>
               </div>
             )}
             {r.status === "ready" && (
@@ -160,17 +239,27 @@ export const OfflinePanel = () => {
             {r.status === "error" && (
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] text-red-600 flex-1">{r.error}</p>
-                <button type="button" data-testid={`region-retry-${r.id}`} onClick={() => onRetry(r)}
+                <button type="button" data-testid={`region-retry-${r.id}`} onClick={() => onResume(r)}
                   className="rounded-md border border-slate-300 px-2 py-0.5 text-[11px] text-slate-700 hover:border-blue-400 hover:text-blue-700 shrink-0">
-                  Retry
+                  Resume
                 </button>
               </div>
             )}
           </div>
         ))}
+        <Button variant="outline" size="sm" className="w-full text-xs" data-testid="import-region-btn" disabled={importing}
+          onClick={() => document.getElementById("import-region-file").click()}>
+          {importing ? <Loader2 size={13} className="mr-1 animate-spin" /> : <Upload size={13} className="mr-1" />}
+          Import region pack…
+        </Button>
+        <input id="import-region-file" data-testid="import-region-file" type="file" accept=".json,application/json" className="hidden"
+          onChange={(e) => {
+            if (e.target.files?.[0]) onImportFile(e.target.files[0]);
+            e.target.value = "";
+          }} />
       </div>
       <p className="text-[11px] text-slate-400">
-        Once a region shows ✓, strip maps, area maps, places and elevation inside it are served locally — no map servers needed. On the desktop .exe, stored regions live in the database next to the app, so they travel on a thumb drive.
+        Once a region shows ✓, strip maps, area maps, places and elevation inside it are served locally — no map servers needed. Paused downloads survive app restarts and resume where they stopped. Export a ready region as a pack file to pre-load it for clients or other machines.
       </p>
     </div>
   );

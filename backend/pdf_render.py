@@ -9,11 +9,16 @@ from map_layout import COLORS, ICON_GLYPH, build_page, compute_pages, get_theme
 
 PAGE_SIZES = {"letter": (8.5, 11.0), "book": (6.0, 9.0), "tabloid": (11.0, 17.0), "archd": (24.0, 36.0)}
 ASSET_GLYPH = {"hospital": "H", "airport": "A", "park": "P"}
+FONT_FAMILIES = {"sans": "DejaVu Sans", "serif": "DejaVu Serif", "mono": "DejaVu Sans Mono"}
+
+
+def _rc(settings):
+    return plt.rc_context({"font.family": FONT_FAMILIES.get(settings.get("font"), "DejaVu Sans")})
 
 
 def render_pdf(route, settings, markers, attachments=None):
     buf = io.BytesIO()
-    with PdfPages(buf) as pdf:
+    with _rc(settings), PdfPages(buf) as pdf:
         _emit_project(pdf, route, settings, markers)
         for att in attachments or []:
             from area_render import emit_area_page
@@ -26,7 +31,7 @@ def _emit_project(pdf, route, settings, markers):
     size = PAGE_SIZES.get(settings.get("page_size", "letter"), PAGE_SIZES["letter"])
     landscape = settings.get("orientation", "landscape") == "landscape"
     figsize = (size[1], size[0]) if landscape else size
-    C = get_theme(settings.get("theme", "classic"))
+    C = get_theme(settings.get("theme", "classic"), settings.get("custom_theme"))
     pages = compute_pages(route, settings.get("max_pages", 2))
     if settings.get("include_cover", True):
         fig = _render_cover(route, figsize, len(pages), C)
@@ -50,12 +55,13 @@ def render_book(title, jobs):
         pdf.savefig(fig)
         plt.close(fig)
         for job in jobs:
-            if "area" in job:
-                emit_area_page(pdf, job["area"], job["settings"], job["markers"])
-                continue
-            _emit_project(pdf, job["route"], job["settings"], job["markers"])
-            for att in job.get("attachments") or []:
-                emit_area_page(pdf, att["area"], job["settings"], att.get("markers", []))
+            with _rc(job["settings"]):
+                if "area" in job:
+                    emit_area_page(pdf, job["area"], job["settings"], job["markers"])
+                    continue
+                _emit_project(pdf, job["route"], job["settings"], job["markers"])
+                for att in job.get("attachments") or []:
+                    emit_area_page(pdf, att["area"], job["settings"], att.get("markers", []))
     buf.seek(0)
     return buf.read()
 
@@ -103,7 +109,7 @@ def _render_cover(route, figsize, n_pages, C=COLORS):
         return x * sc
 
     fig.text(0.5, 0.72, "L I N E A R   G U I D E   M A P", fontsize=pt(10), color="#64748B",
-             ha="center", family="DejaVu Sans")
+             ha="center")
     fig.text(0.5, 0.635, route["road_name"], fontsize=pt(26), fontweight="bold", color="#0F172A", ha="center")
     fig.text(0.5, 0.585, route.get("region", ""), fontsize=pt(12), color="#475569", ha="center")
 
@@ -187,7 +193,7 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
         xy = xy_lin
 
     # header
-    fig.text(0.05, 0.965, route["road_name"], fontsize=pt(15), fontweight="bold", color="#0F172A", family="DejaVu Sans")
+    fig.text(0.05, 0.965, route["road_name"], fontsize=pt(15), fontweight="bold", color="#0F172A")
     lo, hi = sorted([page["start_mile"], page["end_mile"]])
     sub = f"Page {page['page_num']} of {n_pages}  \u2022  {page['direction']}  \u2022  Mile {abs(page['start_mile']):.1f} \u2192 {abs(page['end_mile']):.1f}"
     fig.text(0.05, 0.935, sub, fontsize=pt(9), color="#475569")
@@ -224,8 +230,7 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
 
         if kind == "mile_marker":
             draw_perp(t, -0.012, 0.012, C["mile_marker"], lw=1.2 * sc)
-            ax.text(lx, ly, it["label"], fontsize=pt(6), color=C["mile_marker"], ha=ha, va=va,
-                    family="DejaVu Sans")
+            ax.text(lx, ly, it["label"], fontsize=pt(6), color=C["mile_marker"], ha=ha, va=va)
             continue
         if kind == "zero":
             px, py = xy(t, 0)
@@ -287,6 +292,8 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
             ax.text(lx, ly, it["label"], fontsize=pt(6.6),
                     color=it.get("color") or C["marker_label"], fontweight="bold", ha=ha, va=va)
 
+    for zi, z in enumerate(built.get("zooms") or []):
+        _draw_zoom(ax, z, xy, landscape, sc, C, zi)
     _draw_legend(fig, ax, landscape, sc, C, settings.get("legend_note", ""), built.get("glyph_lines"))
     if built.get("bearing") is not None:
         _draw_compass(ax, built["bearing"], landscape, sc, w, h)
@@ -301,6 +308,69 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
         fig.text(0.5, 0.015, "Dense page \u2014 consider increasing the page count for readability.",
                  fontsize=pt(6.5), color="#B45309", ha="center", style="italic")
     return fig
+
+
+def _draw_zoom(ax, zoom, xy, landscape, sc, C, idx):
+    gray = "#64748B"
+    if landscape:
+        bx0, by0, bw, bh = (0.055 if idx == 0 else 0.52), 0.735, 0.40, 0.165
+    else:
+        bx0, by0, bw, bh = 0.535, 0.775 - idx * 0.155, 0.42, 0.135
+    for t in (zoom["t0"], zoom["t1"]):
+        a, b = xy(t, -0.02), xy(t, 0.02)
+        ax.plot([a[0], b[0]], [a[1], b[1]], color=gray, lw=1.4 * sc, zorder=6)
+    mid = (zoom["t0"] + zoom["t1"]) / 2
+    lp = xy(mid, 0.028)
+    tp = (bx0 + bw / 2, by0) if landscape else (bx0, by0 + bh / 2)
+    ax.plot([lp[0], tp[0]], [lp[1], tp[1]], color=gray, lw=0.7 * sc, ls=(0, (3, 3)), zorder=6)
+    ax.add_patch(plt.Rectangle((bx0, by0), bw, bh, facecolor="white", edgecolor=gray,
+                               lw=1.1 * sc, zorder=7))
+    title = zoom.get("label") or f"DETAIL \u2022 MILE {abs(zoom['start_mile']):.1f} \u2013 {abs(zoom['end_mile']):.1f}"
+    ax.text(bx0 + 0.012, by0 + bh - 0.024, title.upper()[:48], fontsize=6 * sc,
+            fontweight="bold", color="#334155", zorder=9)
+    lx0, lx1 = bx0 + 0.02, bx0 + bw - 0.02
+    ly = by0 + bh * 0.42
+    ax.plot([lx0, lx1], [ly, ly], color=C["line"], lw=3 * sc, solid_capstyle="round", zorder=8)
+
+    def zx(t):
+        return lx0 + max(0.0, min(1.0, t)) * (lx1 - lx0)
+
+    for it in zoom["items"]:
+        x = zx(it["t"])
+        sgn = 1 if it["side"] == "above" else -1
+        lane = min(it.get("lane", 0), 2)
+        yl = ly + sgn * (0.026 + lane * 0.018)
+        va = "bottom" if sgn > 0 else "top"
+        kind = it["kind"]
+        if kind == "mile_marker":
+            ax.plot([x, x], [ly - 0.005, ly + 0.005], color=C["mile_marker"], lw=1.0 * sc, zorder=9)
+            ax.text(x, yl, it["label"], fontsize=4.8 * sc, color=C["mile_marker"],
+                    ha="center", va=va, zorder=9)
+            continue
+        if kind == "zero":
+            ax.scatter([x], [ly], s=60 * sc * sc, facecolor="white", edgecolor=C["line"],
+                       lw=1.6 * sc, zorder=10)
+            ax.text(x, yl, it["label"], fontsize=5.2 * sc, fontweight="bold", color="#0F172A",
+                    ha="center", va=va, zorder=10)
+            continue
+        color = {"intersection": C["intersection"], "stream": C["stream"], "speed": C["speed"],
+                 "asset": C["asset"]}.get(kind, it.get("color") or C["marker"])
+        ax.plot([x, x], [ly + sgn * 0.007, yl - sgn * 0.004], color=color, lw=0.5 * sc, zorder=8)
+        if kind == "marker":
+            ax.scatter([x], [ly], s=46 * sc * sc, facecolor=color, edgecolor="white", lw=0.9 * sc, zorder=10)
+            ax.text(x, ly, ICON_GLYPH.get(it.get("icon"), "\u2605"), fontsize=4 * sc, color="white",
+                    ha="center", va="center", fontweight="bold", zorder=11)
+        elif kind == "speed":
+            ax.scatter([x], [ly], s=24 * sc * sc, marker="s", facecolor=color, edgecolor="white",
+                       lw=0.6 * sc, zorder=10)
+        elif kind == "stream":
+            ax.scatter([x], [ly], s=20 * sc * sc, marker="D", facecolor=color, edgecolor="white",
+                       lw=0.6 * sc, zorder=10)
+        else:
+            ax.scatter([x], [ly], s=24 * sc * sc, facecolor="white", edgecolor=color,
+                       lw=1.1 * sc, zorder=10)
+        ax.text(x, yl, str(it.get("label", ""))[:26], fontsize=4.8 * sc, color=color,
+                fontweight="bold" if kind == "marker" else "normal", ha="center", va=va, zorder=9)
 
 
 def _draw_compass(ax, bearing, landscape, sc, w, h):

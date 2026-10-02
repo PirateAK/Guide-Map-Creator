@@ -25,6 +25,7 @@ echo [3/3] Packaging GuideMapCreator.exe ...
 python -m PyInstaller --noconfirm --onefile --name GuideMapCreator ^
   --icon icon.ico ^
   --add-data "../frontend/build;frontend_build" ^
+  --add-data "demo_pack.json;." ^
   --collect-data matplotlib ^
   --collect-all shapely ^
   --hidden-import uvicorn.logging ^

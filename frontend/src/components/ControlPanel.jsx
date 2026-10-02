@@ -8,8 +8,8 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./
 import { Separator } from "./ui/separator";
 import { Checkbox } from "./ui/checkbox";
 import { Slider } from "./ui/slider";
-import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download, CopyPlus } from "lucide-react";
-import { ICON_LABELS } from "../lib/mapTheme";
+import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download, CopyPlus, Sparkles, ZoomIn, Plus } from "lucide-react";
+import { ICON_LABELS, THEME_COLOR_KEYS, COLORS } from "../lib/mapTheme";
 import { PlacesPanel } from "./PlacesPanel";
 
 const TOGGLE_DEFS = [
@@ -27,6 +27,13 @@ const THEME_OPTIONS = [
   ["classic", "Classic"],
   ["high_contrast", "High contrast"],
   ["muted", "Muted"],
+  ["custom", "Custom colors"],
+];
+
+const FONT_OPTIONS = [
+  ["sans", "Clean sans-serif"],
+  ["serif", "Book serif"],
+  ["mono", "Typewriter"],
 ];
 
 export const ControlPanel = ({
@@ -35,7 +42,7 @@ export const ControlPanel = ({
   markers, onEditMarker, onDeleteMarker,
   projects, onSaveProject, onLoadProject, onDeleteProject, savingProject,
   onBatchExport, batchExporting, onShareProject, onExportProjects, onImportProjects, onRevokeShare,
-  onTogglePlace, onTogglePlaces, onDuplicateProject,
+  onTogglePlace, onTogglePlaces, onDuplicateProject, onLoadDemoPack,
 }) => {
   const [address, setAddress] = useState("");
   const [mileVal, setMileVal] = useState("");
@@ -44,8 +51,24 @@ export const ControlPanel = ({
   const [addrBusy, setAddrBusy] = useState(false);
   const [selected, setSelected] = useState([]);
   const [bookTitle, setBookTitle] = useState("");
+  const [zoomFrom, setZoomFrom] = useState("");
+  const [zoomTo, setZoomTo] = useState("");
+  const [zoomLabel, setZoomLabel] = useState("");
+  const [zoomDir, setZoomDir] = useState("pos");
+  const [seedingDemo, setSeedingDemo] = useState(false);
 
   const hasNeg = route && route.min_mile < -0.1;
+  const zoomBoxes = settings.zoom_boxes || [];
+
+  const addZoomBox = () => {
+    const sgnZ = hasNeg && zoomDir === "neg" ? -1 : 1;
+    const a = parseFloat(zoomFrom) * sgnZ;
+    const b = parseFloat(zoomTo) * sgnZ;
+    if (isNaN(a) || isNaN(b) || Math.abs(b - a) < 0.05) return;
+    const zb = { id: Math.random().toString(36).slice(2, 8), start_mile: a, end_mile: b, label: zoomLabel.trim() };
+    setSettings({ ...settings, zoom_boxes: [...zoomBoxes, zb] });
+    setZoomFrom(""); setZoomTo(""); setZoomLabel("");
+  };
 
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-white" data-testid="control-panel">
@@ -136,6 +159,33 @@ export const ControlPanel = ({
                   <SelectTrigger data-testid="theme-select"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-white">
                     {THEME_OPTIONS.map(([val, label]) => (
+                      <SelectItem key={val} value={val}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {settings.theme === "custom" && (
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-md border border-dashed border-slate-300 p-2.5" data-testid="custom-theme-editor">
+                  {THEME_COLOR_KEYS.map(([key, label]) => (
+                    <label key={key} className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                      {label}
+                      <input
+                        type="color"
+                        data-testid={`theme-color-${key}`}
+                        className="h-6 w-9 cursor-pointer rounded border border-slate-200 bg-white p-0.5"
+                        value={(settings.custom_theme || {})[key] || COLORS[key]}
+                        onChange={(e) => setSettings({ ...settings, custom_theme: { ...(settings.custom_theme || {}), [key]: e.target.value } })}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label>Map font</Label>
+                <Select value={settings.font || "sans"} onValueChange={(v) => setSettings({ ...settings, font: v })}>
+                  <SelectTrigger data-testid="font-select"><SelectValue /></SelectTrigger>
+                  <SelectContent className="bg-white">
+                    {FONT_OPTIONS.map(([val, label]) => (
                       <SelectItem key={val} value={val}>{label}</SelectItem>
                     ))}
                   </SelectContent>
@@ -244,6 +294,59 @@ export const ControlPanel = ({
             </AccordionContent>
           </AccordionItem>
 
+          <AccordionItem value="zoom">
+            <AccordionTrigger className="text-sm font-semibold text-slate-800">
+              Inset Zoom Boxes {zoomBoxes.length > 0 && <span className="ml-1 rounded-full bg-slate-200 px-2 text-xs text-slate-700">{zoomBoxes.length}</span>}
+            </AccordionTrigger>
+            <AccordionContent className="space-y-3 pt-1">
+              {!route ? (
+                <p className="text-xs text-slate-500">Build a route first — then magnify a busy stretch as a detail box on its page.</p>
+              ) : (
+                <>
+                  <p className="text-xs text-slate-500 flex items-center gap-1"><ZoomIn size={12} /> A magnified detail strip appears on the page covering those miles (max 2 boxes per page).</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label className="text-xs">From mile</Label>
+                      <Input data-testid="zoom-from-input" type="number" step="0.1" min="0" placeholder="0.5" value={zoomFrom} onChange={(e) => setZoomFrom(e.target.value)} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">To mile</Label>
+                      <Input data-testid="zoom-to-input" type="number" step="0.1" min="0" placeholder="1.5" value={zoomTo} onChange={(e) => setZoomTo(e.target.value)} />
+                    </div>
+                  </div>
+                  {hasNeg && (
+                    <Select value={zoomDir} onValueChange={setZoomDir}>
+                      <SelectTrigger data-testid="zoom-dir-select"><SelectValue /></SelectTrigger>
+                      <SelectContent className="bg-white">
+                        <SelectItem value="pos">{route.pos_direction || "Forward"}</SelectItem>
+                        <SelectItem value="neg">{route.neg_direction || "Back"}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                  <div className="flex gap-2">
+                    <Input data-testid="zoom-label-input" placeholder="Box title (optional)" maxLength={48} value={zoomLabel} onChange={(e) => setZoomLabel(e.target.value)} />
+                    <Button variant="outline" size="icon" data-testid="zoom-add-btn" disabled={zoomFrom === "" || zoomTo === ""} onClick={addZoomBox}>
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  {zoomBoxes.map((z) => (
+                    <div key={z.id} className="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-1.5 text-sm" data-testid={`zoom-row-${z.id}`}>
+                      <span className="text-slate-800">
+                        <span className="font-medium">mi {Math.abs(z.start_mile).toFixed(1)} – {Math.abs(z.end_mile).toFixed(1)}</span>
+                        {z.start_mile < 0 && <span className="ml-1 text-xs text-slate-500">({route?.neg_direction || "back"})</span>}
+                        {z.label && <span className="ml-2 text-xs text-slate-500">{z.label}</span>}
+                      </span>
+                      <button className="text-slate-400 hover:text-red-600" data-testid={`zoom-delete-${z.id}`}
+                        onClick={() => setSettings({ ...settings, zoom_boxes: zoomBoxes.filter((x) => x.id !== z.id) })}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
+            </AccordionContent>
+          </AccordionItem>
+
           <AccordionItem value="markers">
             <AccordionTrigger className="text-sm font-semibold text-slate-800">
               Custom Markers {markers.length > 0 && <span className="ml-1 rounded-full bg-amber-100 px-2 text-xs text-amber-700">{markers.length}</span>}
@@ -329,6 +432,14 @@ export const ControlPanel = ({
                 </div>
               )}
               {projects.length === 0 && <p className="text-xs text-slate-500">No saved projects yet.</p>}
+              {onLoadDemoPack && (
+                <Button variant="outline" size="sm" className="w-full text-xs border-amber-300 text-amber-700 hover:bg-amber-50"
+                  data-testid="load-demo-pack-btn" disabled={seedingDemo}
+                  onClick={async () => { setSeedingDemo(true); await onLoadDemoPack(); setSeedingDemo(false); }}>
+                  {seedingDemo ? <Loader2 size={13} className="mr-1 animate-spin" /> : <Sparkles size={13} className="mr-1" />}
+                  Load demo sample pack
+                </Button>
+              )}
               {projects.map((p) => (
                 <div key={p.id} className="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-1.5 text-sm" data-testid={`project-row-${p.id}`}>
                   <Checkbox

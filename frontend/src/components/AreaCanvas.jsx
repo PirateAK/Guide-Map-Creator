@@ -28,7 +28,7 @@ export const AreaCanvas = ({ area, settings, markers, onCanvasClick, onMarkerCli
   const W = (landscape ? sh : sw) * 100;
   const H = (landscape ? sw : sh) * 100;
   const sc = Math.max(1, Math.min(W, H) / 850);
-  const C = getTheme(settings.theme);
+  const C = getTheme(settings.theme, settings.custom_theme);
   const FSc = (pt) => FS(pt) * sc;
   const aspect = area.aspect || 1;
 

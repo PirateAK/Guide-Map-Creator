@@ -29,6 +29,9 @@ const DEFAULT_SETTINGS = {
   smoothing: 40,
   grade_threshold: 5,
   mile_step: "auto",
+  custom_theme: {},
+  font: "sans",
+  zoom_boxes: [],
   toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true, elevation: true, compass: true },
 };
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -83,6 +86,17 @@ function MapCreator() {
     document.title = "Guide Map Creator";
     api.listProjects().then(setProjects).catch(() => {});
   }, []);
+
+  const loadDemoPack = async () => {
+    try {
+      const r = await api.seedDemo();
+      const list = await api.listProjects();
+      setProjects(list);
+      toast.success("Demo pack loaded", { description: `${r.projects} sample projects added — open one from the Saved Projects list.` });
+    } catch (e) {
+      toast.error("Could not load demo pack", { description: e.response?.data?.detail || e.message });
+    }
+  };
 
   const refreshPages = useCallback(async (routeId, s, mks) => {
     try {
@@ -574,6 +588,7 @@ function MapCreator() {
             onShareProject={onShareProject} onExportProjects={onExportProjects} onImportProjects={onImportProjects}
             onRevokeShare={onRevokeShare} onTogglePlace={onTogglePlace} onTogglePlaces={onTogglePlaces}
             onDuplicateProject={onDuplicateProject}
+            onLoadDemoPack={loadDemoPack}
           />
           )}
           {mapType === "area" && (
