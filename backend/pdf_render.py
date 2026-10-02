@@ -70,7 +70,8 @@ def _render_book_cover(title, jobs, figsize):
         line = f"{i}.  {job['name']}  \u2014  {r['road_name']}, {r.get('region', '')}  ({r['total_miles']:.1f} mi)"
         fig.text(0.5, y, line, fontsize=9.5 * sc, color="#334155", ha="center")
         y -= 0.035
-    date_str = datetime.now(timezone.utc).strftime("%B %-d, %Y")
+    _now = datetime.now(timezone.utc)
+    date_str = f"{_now.strftime('%B')} {_now.day}, {_now.year}"
     fig.text(0.5, 0.08, f"Generated {date_str}  \u2022  Map data \u00a9 OpenStreetMap contributors",
              fontsize=7.5 * sc, color="#94A3B8", ha="center")
     return fig
@@ -111,7 +112,8 @@ def _render_cover(route, figsize, n_pages, C=COLORS):
 
     stats = f"{route['total_miles']:.1f} miles  \u2022  {n_pages} map page{'s' if n_pages != 1 else ''}  \u2022  Mile 0 at {route.get('zero_label', 'Start')}"
     fig.text(0.5, 0.36, stats, fontsize=pt(10), color="#334155", ha="center")
-    date_str = datetime.now(timezone.utc).strftime("%B %-d, %Y")
+    _now = datetime.now(timezone.utc)
+    date_str = f"{_now.strftime('%B')} {_now.day}, {_now.year}"
     fig.text(0.5, 0.08, f"Generated {date_str}  \u2022  Map data \u00a9 OpenStreetMap contributors",
              fontsize=pt(7.5), color="#94A3B8", ha="center")
     return fig
