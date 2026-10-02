@@ -17,9 +17,12 @@
 ## Known constraint
 - Public Overpass API throttles after heavy use — new area/route builds can 502; retry later (responses are cached permanently once fetched). Self-hosted Overpass remains the long-term fix (P2).
 
-## CONFIRMED QUEUE (user approved, build in this order)
+## CONFIRMED QUEUE (user approved Jun 2026, build next run)
 
-(empty — all queued items shipped)
+1. **Self-Hosted Map Server** — own Overpass instance so builds never throttle (needs a VPS decision/credentials from user)
+2. **Demo Seed Pack** — bundle polished sample projects into the .exe so customer demos look great instantly
+3. **App Branding** — business name, logo, license/about screen in the desktop app before selling
+4. **Inset Zoom Box** — draw the actual area-map rectangle on the strip map instead of just a callout marker
 
 ## Other ideas (not yet queued)
 
