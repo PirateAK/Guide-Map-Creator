@@ -6,7 +6,8 @@ import time
 from datetime import datetime, timezone
 
 import requests
-from pymongo import MongoClient
+
+from db_conn import get_client_db
 
 logger = logging.getLogger(__name__)
 
@@ -16,8 +17,7 @@ ENDPOINTS = [
     "https://overpass.private.coffee/api/interpreter",
 ]
 
-_client = MongoClient(os.environ["MONGO_URL"])
-_db = _client[os.environ["DB_NAME"]]
+_client, _db = get_client_db()
 cache_col = _db["overpass_cache"]
 geocode_col = _db["geocode_cache"]
 

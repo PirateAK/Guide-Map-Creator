@@ -12,7 +12,6 @@ load_dotenv(ROOT_DIR / '.env')
 
 from fastapi import FastAPI, APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
-from pymongo import MongoClient
 from starlette.middleware.cors import CORSMiddleware
 
 from geometry import cumulative_miles, project_point
@@ -20,9 +19,9 @@ from map_layout import build_page, compute_pages
 from overpass_client import geocode
 from pdf_render import render_book, render_pdf
 from route_builder import BuildError, build_route
+from db_conn import get_client_db
 
-client = MongoClient(os.environ['MONGO_URL'])
-db = client[os.environ['DB_NAME']]
+client, db = get_client_db()
 
 app = FastAPI(title="Linear Guide Map Creator")
 api = APIRouter(prefix="/api")

@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${process.env.REACT_APP_BACKEND_URL || ""}/api`;
 
 export const buildRoute = (payload) => axios.post(`${API}/routes/build`, payload).then((r) => r.data);
 export const fetchPages = (payload) => axios.post(`${API}/pages`, payload).then((r) => r.data);

@@ -49,6 +49,12 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Legend note / credit line: settings.legend_note prints italic inside each page's legend box (PDF + SVG); input in Document & Output
 - Steepest-grade callouts: page_elevation computes sustained ≥5% grades, top 3 per page with 0.08-t min separation; rendered as "▲/▼ N% grade" amber callouts with dashed leader above the elevation band; ELEVATION caption moved top-right; band raised (u −0.175..−0.255) to clear legend box
 
+## Iteration 5 (Jun 2026) — Desktop .exe packaging
+- db_conn.py: USE_LOCAL_DB=1 switches Mongo → localstore.py (SQLite shim implementing the pymongo subset used: find_one/replace_one/insert_one/update_one/delete_one/find.sort.limit); cloud behavior unchanged (defaults to MONGO_URL)
+- desktop.py: single-port entry (API + static frontend build at 127.0.0.1:8001, auto-opens browser); frontend api.js falls back to relative URL when REACT_APP_BACKEND_URL unset (desktop build)
+- build_desktop.bat (repo root): yarn build + PyInstaller onefile → backend/dist/GuideMapCreator.exe; DESKTOP.md documents build/run; local data in %USERPROFILE%\guide_map_creator.db
+- Verified: cloud mode regression (pages OK) + local mode (projects CRUD, live geocode with SQLite cache). The .exe itself must be built on the user's Windows PC (PyInstaller is not cross-platform)
+
 ## Backlog / Future (P1/P2)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass
