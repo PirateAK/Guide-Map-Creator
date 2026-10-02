@@ -18,11 +18,11 @@ cd ..
 
 echo [2/3] Installing backend deps + PyInstaller...
 cd backend
-pip install fastapi uvicorn python-dotenv requests geopy shapely matplotlib pydantic pyinstaller
+python -m pip install fastapi uvicorn python-dotenv requests geopy shapely matplotlib pydantic pyinstaller
 if errorlevel 1 goto :fail
 
 echo [3/3] Packaging GuideMapCreator.exe ...
-pyinstaller --noconfirm --onefile --name GuideMapCreator ^
+python -m PyInstaller --noconfirm --onefile --name GuideMapCreator ^
   --icon icon.ico ^
   --add-data "../frontend/build;frontend_build" ^
   --collect-data matplotlib ^
