@@ -180,6 +180,10 @@ def page_items(route, page, settings, markers):
                       "note": (mk.get("note") or "").strip(),
                       "color": mk.get("color") or "",
                       "offset_miles": mk.get("offset_miles", 0), "side": mk.get("side", "above")})
+    for ins in settings.get("insets") or []:
+        if lo - 0.02 <= ins["mile"] <= hi + 0.02:
+            items.append({"kind": "inset", "t": t_of(ins["mile"]), "mile": ins["mile"],
+                          "label": ins["label"], "side": "below"})
     # zero point
     if lo <= 0 <= hi:
         items.append({"kind": "zero", "t": t_of(0), "mile": 0,

@@ -29,3 +29,4 @@ export const getArea = (id) => axios.get(`${API}/areas/${id}`).then((r) => r.dat
 export const locateArea = (id, query) => axios.post(`${API}/areas/${id}/locate`, { query }).then((r) => r.data);
 export const exportAreaPdf = (payload) =>
   axios.post(`${API}/export/area-pdf`, payload, { responseType: "blob" }).then((r) => r.data);
+export const areaPlaces = (id, group) => axios.post(`${API}/areas/${id}/places`, { group }).then((r) => r.data);

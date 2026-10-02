@@ -109,9 +109,9 @@ export const AreaCanvas = ({ area, settings, markers, onCanvasClick, onMarkerCli
             <rect x={ox} y={oy} width={s} height={s * aspect} />
           </clipPath>
         </defs>
-        <text x={W * 0.05} y={H * 0.05} fontSize={FSc(15)} fontWeight="800" fill="#0F172A">{area.title}</text>
+        <text x={W * 0.05} y={H * 0.05} fontSize={FSc(15)} fontWeight="800" fill="#0F172A">{settings.area_title || area.title}</text>
         <text x={W * 0.05} y={H * 0.082} fontSize={FSc(9)} fill="#475569">
-          {`Area map  •  ${area.mode === "park" ? "Park & trails" : "Streets & detail"}`}
+          {settings.area_subtitle || `Area map  •  ${area.mode === "park" ? "Park & trails" : "Streets & detail"}`}
         </text>
         <text x={W * 0.95} y={H * 0.05} fontSize={FSc(9)} fill="#64748B" textAnchor="end">{area.region}</text>
 
@@ -123,6 +123,9 @@ export const AreaCanvas = ({ area, settings, markers, onCanvasClick, onMarkerCli
           onClick={readOnly ? undefined : (e) => { const [x, y] = dataXYFromEvent(e); onCanvasClick(x, y); }}
         />
         <g clipPath={`url(#${clipId})`} style={{ pointerEvents: "none" }}>
+          {(area.buildings || []).map((b, i) => (
+            <polygon key={`bd${i}`} points={pts(b.pts)} fill="#E2E8F0" stroke="#CBD5E1" strokeWidth={0.4 * sc} />
+          ))}
           {(area.boundary || []).map((ring, i) => (
             <polygon key={`b${i}`} points={pts(ring)} fill={C.asset} fillOpacity={0.08} stroke={C.asset} strokeWidth={1.2 * sc} strokeDasharray="6,3" />
           ))}

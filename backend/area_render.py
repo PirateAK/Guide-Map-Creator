@@ -53,8 +53,8 @@ def _render_area(area, settings, markers, figsize, C=COLORS):
     def pt(x):
         return x * sc
 
-    fig.text(0.05, 0.965, area["title"], fontsize=pt(15), fontweight="bold", color="#0F172A", family="DejaVu Sans")
-    sub = "Area map \u2022 " + ("Park & trails" if area["mode"] == "park" else "Streets & detail")
+    fig.text(0.05, 0.965, settings.get("area_title") or area["title"], fontsize=pt(15), fontweight="bold", color="#0F172A", family="DejaVu Sans")
+    sub = settings.get("area_subtitle") or ("Area map \u2022 " + ("Park & trails" if area["mode"] == "park" else "Streets & detail"))
     fig.text(0.05, 0.935, sub, fontsize=pt(9), color="#475569")
     fig.text(0.95, 0.965, area.get("region", ""), fontsize=pt(9), color="#64748B", ha="right")
 
@@ -83,6 +83,13 @@ def _render_area(area, settings, markers, figsize, C=COLORS):
         ln, = ax.plot(xs, ys, zorder=zorder, solid_capstyle="round", **kw)
         ln.set_clip_path(clip)
 
+    for b in (area.get("buildings") or []):
+        if len(b["pts"]) < 3:
+            continue
+        bxs, bys = zip(*[XY(p[0], p[1]) for p in b["pts"]])
+        bpoly = plt.Polygon(list(zip(bxs, bys)), facecolor="#E2E8F0", edgecolor="#CBD5E1", lw=0.3 * sc, zorder=1)
+        bpoly.set_clip_path(clip)
+        ax.add_patch(bpoly)
     for ring in (area.get("boundary") or []):
         xs, ys = zip(*[XY(p[0], p[1]) for p in ring])
         poly = plt.Polygon(list(zip(xs, ys)), facecolor=C["asset"], alpha=0.08,

@@ -11,6 +11,8 @@
 8. **Compass Toggle** — north arrow on/off (Feature Layers)
 9. **Mile Label Density** — Auto / every 1 / 2 / 5 mi tick spacing
 10. **Area Maps** — 2D downtown-streets + park-trails detail maps, markers, attach-to-PDF, share, book export
+11. **Area add-ons** — inset callouts on strip pages, building footprints toggle, area places finder, custom title/subtitle
+12. **Portable desktop DB** — .exe keeps its database beside the executable (thumb-drive ready)
 
 ## Known constraint
 - Public Overpass API throttles after heavy use — new area/route builds can 502; retry later (responses are cached permanently once fetched). Self-hosted Overpass remains the long-term fix (P2).

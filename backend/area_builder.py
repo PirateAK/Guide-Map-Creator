@@ -102,7 +102,7 @@ out geom;"""
     return title, rings or None, (s, n, w, e)
 
 
-def build_area(region, mode, query, radius_ft=1320):
+def build_area(region, mode, query, radius_ft=1320, include_buildings=False):
     boundary = None
     title = query
     if mode == "park":
@@ -181,6 +181,20 @@ def build_area(region, mode, query, radius_ft=1320):
     if not roads and not boundary:
         raise AreaError("No mapped streets found in that area — try a wider radius or a different center.")
 
+    buildings = []
+    warnings = []
+    if include_buildings:
+        try:
+            bdata = overpass_query(f'[out:json][timeout:60];way["building"]{bb};out geom;')
+            for el in bdata.get("elements", [])[:1200]:
+                if el.get("type") != "way" or not el.get("geometry"):
+                    continue
+                raw = [(p["lat"], p["lon"]) for p in el["geometry"]]
+                step = max(1, len(raw) // 24)
+                buildings.append({"pts": [norm(*p) for p in raw[::step]]})
+        except RuntimeError:
+            warnings.append("Building footprints unavailable right now (map data server busy) — rebuild later to add them.")
+
     rank = {"major": 0, "minor": 1, "trail": 2, "service": 3}
     labels = sorted(
         [{"x": mid[0], "y": mid[1], "text": nm, "kind": kd}
@@ -203,11 +217,13 @@ def build_area(region, mode, query, radius_ft=1320):
         "width_ft": round(width_m * 3.28084),
         "transform": {"lat0": lat0, "lon0": lon0, "k": k, "width_m": width_m},
         "boundary": [[norm(*p) for p in r[::max(1, len(r) // 150)]] for r in boundary] if boundary else None,
+        "buildings": buildings,
         "roads": roads[:900],
         "water_lines": water_lines[:120],
         "water_polys": water_polys[:120],
         "pois": dedup[:120],
         "labels": labels,
+        "warnings": warnings,
     }
     return area
 

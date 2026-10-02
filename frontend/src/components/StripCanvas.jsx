@@ -197,6 +197,18 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       );
       return;
     }
+    if (it.kind === "inset") {
+      const c = "#64748B";
+      const [px, py] = xy(t, 0);
+      els.push(perp(-0.014, uLab * 0.88, c, "3,3", 0.8));
+      els.push(<rect key={`${key}-c`} x={px - 5 * sc} y={py - 5 * sc} width={10 * sc} height={10 * sc} fill="white" stroke={c} strokeWidth={1.6 * sc} />);
+      els.push(
+        <text key={key} x={lx} y={ly} fontSize={FSc(6.2)} fontStyle="italic" fill={c} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+          {it.label}
+        </text>
+      );
+      return;
+    }
     if (it.kind === "marker") {
       const c = it.color || C.marker;
       const offline = it.mode === "offline";

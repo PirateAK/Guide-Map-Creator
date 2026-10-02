@@ -59,7 +59,7 @@ function MapCreator() {
   const [candidates, setCandidates] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [mapType, setMapType] = useState("strip");
-  const [areaForm, setAreaForm] = useState({ region: "", mode: "downtown", query: "", radius_ft: 1320 });
+  const [areaForm, setAreaForm] = useState({ region: "", mode: "downtown", query: "", radius_ft: 1320, include_buildings: false });
   const [areaData, setAreaData] = useState(null);
   const [areaMarkers, setAreaMarkers] = useState([]);
   const [areaBuilding, setAreaBuilding] = useState(false);
@@ -390,6 +390,7 @@ function MapCreator() {
       const a = await api.buildArea(areaForm);
       setAreaData(a);
       setAreaMarkers([]);
+      (a.warnings || []).forEach((w) => toast.warning("Data note", { description: w, duration: 8000 }));
       toast.success(`${a.title} built`, { description: `${a.roads.length} road segments · ${a.pois.length} facilities found` });
     } catch (e) {
       if (!e.response) {
@@ -426,6 +427,18 @@ function MapCreator() {
       setAreaEditor({ open: true, initial: { x: loc.x, y: loc.y, label: query } });
     } catch (e) {
       toast.error("Place not found", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const onToggleAreaPlace = (p, checked) => {
+    const id = `poi-${p.id}`;
+    if (checked) {
+      setAreaMarkers((prev) => (prev.some((m) => m.id === id) ? prev : [...prev, {
+        id, x: p.x, y: p.y, label: p.name, icon: p.icon, color: "", note: p.note || "",
+      }]));
+      toast.success(`${p.name} added to the map`);
+    } else {
+      setAreaMarkers((prev) => prev.filter((m) => m.id !== id));
     }
   };
 
@@ -556,7 +569,8 @@ function MapCreator() {
             areaForm={areaForm} setAreaForm={setAreaForm}
             area={areaData} building={areaBuilding} onBuild={doBuildArea}
             markers={areaMarkers} onEditMarker={onEditAreaMarker} onDeleteMarker={onDeleteAreaMarker}
-            onAddByAddress={onAreaAddByAddress}
+            onAddByAddress={onAreaAddByAddress} onToggleAreaPlace={onToggleAreaPlace}
+            settings={settings} setSettings={setSettings}
             projectName={areaProjectName} setProjectName={setAreaProjectName}
             onSaveProject={onSaveAreaProject} savingProject={savingAreaProject}
           />

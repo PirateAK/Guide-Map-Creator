@@ -265,6 +265,13 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
                     ha="center", va="center", fontweight="bold", zorder=5)
             draw_perp(t, u_pt + sgn * 0.012, u_lab * 0.9, c, lw=0.5 * sc)
             ax.text(lx, ly, it["label"], fontsize=pt(6.2), color=c, ha=ha, va=va)
+        elif kind == "inset":
+            c = "#64748B"
+            px, py = xy(t, 0)
+            ax.scatter([px], [py], s=52 * sc * sc, marker="s", facecolor="white", edgecolor=c,
+                       lw=1.2 * sc, zorder=4)
+            draw_perp(t, -0.014, u_lab * 0.88, c, lw=0.6 * sc, ls=(0, (2, 2)))
+            ax.text(lx, ly, it["label"], fontsize=pt(6.2), color=c, style="italic", ha=ha, va=va)
         elif kind == "marker":
             c = it.get("color") or C["marker"]
             offline = it.get("mode") == "offline"

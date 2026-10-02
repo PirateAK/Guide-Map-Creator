@@ -146,3 +146,49 @@ def find_places(route_doc, group, radius_ft):
         })
     places.sort(key=lambda p: p["mile"])
     return places[:150]
+
+
+def find_places_in_area(area_doc, group):
+    """Find POIs inside an area map's bbox; returns places with normalized x,y."""
+    defs = CAT_DEFS.get(group)
+    if not defs:
+        raise ValueError(f"Unknown place group '{group}'")
+    t = area_doc["transform"]
+    aspect = area_doc["aspect"]
+    s, w = t["lat0"], t["lon0"]
+    n = s + (t["width_m"] * aspect) / 111320.0
+    e = w + t["width_m"] / (t["k"] * 111320.0)
+    bb = f"({s:.4f},{w:.4f},{n:.4f},{e:.4f})"
+    clauses = "".join(f"{sel}{bb};" for _, sel, _, _, _ in defs)
+    q = f"[out:json][timeout:60];({clauses});out center;"
+    data = overpass_query(q)
+    places, seen = [], []
+    for el in data.get("elements", []):
+        tags = el.get("tags") or {}
+        hit = next(((k, ic, req) for k, _, ic, req, pred in defs if pred(tags)), None)
+        if not hit:
+            continue
+        kind, icon, req_name = hit
+        name = (tags.get("name") or "").strip()
+        if not name:
+            if req_name:
+                continue
+            name = GENERIC_NAMES.get(kind, kind.title())
+        if el.get("type") == "node":
+            lat, lon = el.get("lat"), el.get("lon")
+        else:
+            c = el.get("center") or {}
+            lat, lon = c.get("lat"), c.get("lon")
+        if lat is None:
+            continue
+        x = (lon - w) * t["k"] * 111320.0 / t["width_m"]
+        y = (lat - s) * 111320.0 / t["width_m"]
+        if not (0 <= x <= 1 and 0 <= y <= aspect):
+            continue
+        if any(sn == name.lower() and abs(sx - x) < 0.01 and abs(sy - y) < 0.01 for sn, sx, sy in seen):
+            continue
+        seen.append((name.lower(), x, y))
+        places.append({"id": f"{el['type'][0]}{el['id']}", "name": name[:48], "kind": kind,
+                       "icon": icon, "x": round(x, 4), "y": round(y, 4), "note": _note(tags)})
+    places.sort(key=lambda p: p["name"].lower())
+    return places[:150]

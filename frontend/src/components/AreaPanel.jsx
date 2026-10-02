@@ -6,7 +6,18 @@ import { Slider } from "./ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Separator } from "./ui/separator";
 import { Loader2, Search, MapPin, Trash2, Save } from "lucide-react";
-import { ICON_LABELS } from "../lib/mapTheme";
+import { toast } from "sonner";
+import { Switch } from "./ui/switch";
+import { Checkbox } from "./ui/checkbox";
+import { areaPlaces } from "../lib/api";
+import { ICON_LABELS, ICON_GLYPH } from "../lib/mapTheme";
+
+const PLACE_GROUPS = [
+  ["essentials", "Essentials"],
+  ["attractions", "Attractions"],
+  ["services", "Services"],
+  ["shopping", "Shopping"],
+];
 
 const PRESETS = [
   ["2 blocks", 600],
@@ -17,12 +28,33 @@ const PRESETS = [
 
 export const AreaPanel = ({
   areaForm, setAreaForm, area, building, onBuild,
-  markers, onEditMarker, onDeleteMarker, onAddByAddress,
+  markers, onEditMarker, onDeleteMarker, onAddByAddress, onToggleAreaPlace,
+  settings, setSettings,
   projectName, setProjectName, onSaveProject, savingProject,
 }) => {
   const [address, setAddress] = useState("");
   const [addrBusy, setAddrBusy] = useState(false);
+  const [placeGroups, setPlaceGroups] = useState({});
+  const [placesLoading, setPlacesLoading] = useState(null);
   const isPark = areaForm.mode === "park";
+
+  const loadPlaces = async (group) => {
+    if (placeGroups[group]) {
+      setPlaceGroups((g) => { const n = { ...g }; delete n[group]; return n; });
+      return;
+    }
+    setPlacesLoading(group);
+    try {
+      const data = await areaPlaces(area.area_id, group);
+      setPlaceGroups((g) => ({ ...g, [group]: data.places }));
+    } catch (e) {
+      toast.error("Place search failed", { description: e.response?.data?.detail || e.message, duration: 7000 });
+    } finally {
+      setPlacesLoading(null);
+    }
+  };
+  const allPlaces = Object.values(placeGroups).flat();
+  const markerIds = new Set(markers.map((m) => m.id));
 
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-white p-5 space-y-4" data-testid="area-panel">
@@ -75,6 +107,13 @@ export const AreaPanel = ({
             </div>
           </div>
         )}
+        {!isPark && (
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-slate-700">Building footprints</span>
+            <Switch data-testid="area-buildings-toggle" checked={!!areaForm.include_buildings}
+              onCheckedChange={(v) => setAreaForm({ ...areaForm, include_buildings: v })} />
+          </div>
+        )}
         <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" data-testid="area-build-btn"
           disabled={building || !areaForm.region || !areaForm.query} onClick={onBuild}>
           {building ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
@@ -86,6 +125,51 @@ export const AreaPanel = ({
         <>
           <Separator />
           <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="area-title-input">Map title (override)</Label>
+              <Input id="area-title-input" data-testid="area-title-input" placeholder={area.title} maxLength={60}
+                value={settings.area_title || ""} onChange={(e) => setSettings({ ...settings, area_title: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="area-subtitle-input">Subtitle</Label>
+              <Input id="area-subtitle-input" data-testid="area-subtitle-input" placeholder="e.g. Historic District Walking Map" maxLength={90}
+                value={settings.area_subtitle || ""} onChange={(e) => setSettings({ ...settings, area_subtitle: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Find places in this area</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {PLACE_GROUPS.map(([key, label]) => (
+                  <button key={key} type="button" data-testid={`area-places-chip-${key}`} disabled={placesLoading !== null}
+                    onClick={() => loadPlaces(key)}
+                    className={`rounded-full px-3 py-1 text-xs border flex items-center gap-1.5 transition-colors ${
+                      placeGroups[key] ? "bg-blue-600 text-white border-blue-600" : "border-slate-300 text-slate-600 hover:border-slate-400"
+                    }`}>
+                    {label}{placeGroups[key] ? ` (${placeGroups[key].length})` : " +"}
+                    {placesLoading === key && <Loader2 size={11} className="animate-spin" />}
+                  </button>
+                ))}
+              </div>
+              {allPlaces.length > 0 && (
+                <div className="max-h-56 overflow-y-auto space-y-1 pr-1" data-testid="area-places-list">
+                  {allPlaces.map((p) => {
+                    const checked = markerIds.has(`poi-${p.id}`);
+                    return (
+                      <label key={p.id} data-testid={`area-place-row-${p.id}`} title={p.note || undefined}
+                        className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm cursor-pointer transition-colors ${
+                          checked ? "border-amber-300 bg-amber-50" : "border-slate-200 hover:border-slate-300"
+                        }`}>
+                        <Checkbox data-testid={`area-place-check-${p.id}`} checked={checked}
+                          onCheckedChange={(v) => onToggleAreaPlace(p, Boolean(v))} />
+                        <span className="min-h-[18px] min-w-[18px] rounded-full bg-slate-700 text-white text-[9px] font-bold flex items-center justify-center">
+                          {ICON_GLYPH[p.icon] || "★"}
+                        </span>
+                        <span className="flex-1 truncate text-slate-800">{p.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
             <p className="text-xs text-slate-500 flex items-center gap-1"><MapPin size={12} /> Click anywhere on the map to place a marker.</p>
             <div className="space-y-1.5">
               <Label>Add marker by address / place</Label>

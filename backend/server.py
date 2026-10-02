@@ -19,7 +19,7 @@ from geometry import cumulative_miles, project_point
 from map_layout import build_page, compute_pages
 from overpass_client import geocode
 from pdf_render import render_book, render_pdf
-from places import find_places
+from places import find_places, find_places_in_area
 from area_builder import AreaError, build_area, locate_in_area
 from area_render import render_area_pdf
 from route_builder import BuildError, build_route
@@ -58,6 +58,8 @@ class Settings(BaseModel):
     grade_threshold: float = 5.0
     mile_step: str = "auto"
     attached_area_ids: List[str] = []
+    area_title: str = ""
+    area_subtitle: str = ""
     toggles: Toggles = Toggles()
 
 
@@ -192,10 +194,31 @@ def geocode_endpoint(req: GeocodeRequest):
     return result
 
 
+def _route_insets(route_doc, settings):
+    out = []
+    pl = route_doc.get("polyline") or []
+    if len(pl) < 2:
+        return out
+    pts = [(p["lat"], p["lon"]) for p in pl]
+    cum = [p["mile"] for p in pl]
+    for aid in settings.get("attached_area_ids") or []:
+        a = db.areas.find_one({"_id": aid})
+        if not a:
+            continue
+        t = a["transform"]
+        clat = t["lat0"] + (t["width_m"] * a["aspect"] / 2) / 111320.0
+        clon = t["lon0"] + (t["width_m"] / 2) / (t["k"] * 111320.0)
+        mile, off, _ = project_point(pts, cum, (clat, clon))
+        if off < 20:
+            out.append({"mile": round(mile, 2), "label": f"See area map: {a['title']}"})
+    return out
+
+
 @api.post("/pages")
 def pages_endpoint(req: PagesRequest):
     doc = _get_route(req.route_id)
     settings = req.settings.model_dump()
+    settings["insets"] = _route_insets(doc, settings)
     pages = compute_pages(doc, settings["max_pages"])
     out = []
     crowded_any = False
@@ -212,6 +235,7 @@ class AreaBuildRequest(BaseModel):
     mode: str = "downtown"
     query: str
     radius_ft: int = 1320
+    include_buildings: bool = False
 
 
 class AreaMarker(BaseModel):
@@ -237,7 +261,7 @@ class LocateRequest(BaseModel):
 @api.post("/areas/build")
 def areas_build(req: AreaBuildRequest):
     try:
-        area = build_area(req.region.strip(), req.mode, req.query.strip(), req.radius_ft)
+        area = build_area(req.region.strip(), req.mode, req.query.strip(), req.radius_ft, req.include_buildings)
     except AreaError as e:
         raise HTTPException(status_code=422, detail=e.message)
     except RuntimeError as e:
@@ -270,6 +294,18 @@ def area_locate(area_id: str, req: LocateRequest):
         raise HTTPException(status_code=404, detail=e.message)
 
 
+@api.post("/areas/{area_id}/places")
+def area_places(area_id: str, req: PlacesRequest):
+    doc = _get_area(area_id)
+    try:
+        places = find_places_in_area(doc, req.group)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    return {"group": req.group, "places": places}
+
+
 @api.post("/export/area-pdf")
 def export_area_pdf(req: AreaExportRequest):
     doc = _get_area(req.area_id)
@@ -294,6 +330,7 @@ def _area_attachments(settings):
 def export_pdf(req: ExportRequest):
     doc = _get_route(req.route_id)
     settings = req.settings.model_dump()
+    settings["insets"] = _route_insets(doc, settings)
     pdf_bytes = render_pdf(doc, settings, [m.model_dump() for m in req.markers],
                            attachments=_area_attachments(settings))
     fname = doc["road_name"].replace(" ", "_").lower() + "_guide_map.pdf"
@@ -326,6 +363,7 @@ def export_batch(req: BatchExportRequest):
             skipped.append(p["name"])
             continue
         settings = p.get("settings", {})
+        settings = {**settings, "insets": _route_insets(doc, settings)}
         jobs.append({"name": p["name"], "route": doc, "settings": settings,
                      "markers": p.get("markers", []),
                      "attachments": _area_attachments(settings)})
