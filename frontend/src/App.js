@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS = {
   max_pages: 2,
   include_cover: true,
   theme: "classic",
+  legend_note: "",
   toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true, elevation: true },
 };
 const newId = () => Math.random().toString(36).slice(2, 10);

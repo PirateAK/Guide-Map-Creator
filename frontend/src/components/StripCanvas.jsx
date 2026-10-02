@@ -202,8 +202,10 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
     }
   });
 
+  const note = (settings.legend_note || "").trim().slice(0, 90);
   const legX = W * 0.045;
-  const legH = landscape ? H * 0.145 : H * 0.115;
+  const legBase = landscape ? H * 0.145 : H * 0.115;
+  const legH = legBase + (note ? (landscape ? 0.028 : 0.022) * H : 0);
   const legY = H - H * 0.045 - legH;
   const legW = landscape ? W * 0.26 : W * 0.42;
 
@@ -242,20 +244,33 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
 
         {page.elevation && (() => {
           const { points, min_ft, max_ft } = page.elevation;
-          const top = -0.2;
-          const bot = -0.29;
+          const top = -0.175;
+          const bot = -0.255;
           const rng = Math.max(1, max_ft - min_ft);
           const uOf = (ft) => bot + ((ft - min_ft) / rng) * (top - bot);
           const linePts = points.map((p) => xy(p.t, uOf(p.ft)));
           const poly = [...linePts, xy(points[points.length - 1].t, bot), xy(points[0].t, bot)];
-          const [tx, ty] = xy(0.002, top + 0.012);
+          const [tx, ty] = xy(0.998, top + 0.012);
           return (
             <g data-testid={`elevation-band-${page.page_num}`}>
               <polygon points={poly.map((p) => p.join(",")).join(" ")} fill="#94A3B8" opacity={0.3} />
               <polyline points={linePts.map((p) => p.join(",")).join(" ")} fill="none" stroke="#64748B" strokeWidth={1 * sc} />
-              <text x={tx} y={ty} fontSize={FSc(5.6)} fill="#64748B">
+              <text x={tx} y={ty} fontSize={FSc(5.6)} fill="#64748B" textAnchor="end">
                 {`ELEVATION • ${min_ft.toLocaleString()} – ${max_ft.toLocaleString()} ft`}
               </text>
+              {(page.elevation.steep || []).map((st, i) => {
+                const [sx, sy] = xy(st.t, top + 0.022);
+                const [qx, qy] = xy(st.t, top + 0.006);
+                const [rx, ry] = xy(st.t, bot);
+                return (
+                  <g key={i} data-testid={`steep-callout-${page.page_num}-${i}`}>
+                    <line x1={qx} y1={qy} x2={rx} y2={ry} stroke="#B45309" strokeWidth={0.8 * sc} strokeDasharray="3,3" />
+                    <text x={sx} y={sy} fontSize={FSc(5.8)} fontWeight="700" fill="#B45309" textAnchor="middle">
+                      {`${st.up ? "▲" : "▼"} ${Math.round(st.grade)}% grade`}
+                    </text>
+                  </g>
+                );
+              })}
             </g>
           );
         })()}
@@ -293,7 +308,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
             const col = Math.floor(i / 3);
             const row = i % 3;
             const ex = legX + 12 + col * (legW / 2);
-            const ey = legY + 34 + row * (legH * 0.21);
+            const ey = legY + 34 + row * (legBase * 0.21);
             return (
               <g key={label}>
                 <rect x={ex} y={ey - 6} width={11} height={9} fill={c} />
@@ -303,6 +318,11 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
               </g>
             );
           })}
+          {note && (
+            <text data-testid="legend-note" x={legX + 12} y={legY + legH - 12} fontSize={FSc(5.2)} fill="#64748B" fontStyle="italic">
+              {note}
+            </text>
+          )}
         </g>
         {page.crowded && (
           <text x={W / 2} y={H - 8} fontSize={FSc(6.5)} fill="#B45309" fontStyle="italic" textAnchor="middle">

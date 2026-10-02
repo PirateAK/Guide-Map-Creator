@@ -47,6 +47,7 @@ class Settings(BaseModel):
     max_pages: int = 2
     include_cover: bool = True
     theme: str = "classic"
+    legend_note: str = ""
     toggles: Toggles = Toggles()
 
 

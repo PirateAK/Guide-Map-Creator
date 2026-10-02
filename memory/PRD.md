@@ -45,6 +45,10 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Fix: static SVG elements wrapped in pointer-events:none group so route-line clicks always reach the click target; markers remain interactive on top
 - Known nits (low priority): X-Skipped-Projects header not CORS-exposed; >6 footnotes per page overflow not shown; strftime %-d is Linux-only
 
+## Iteration 4 (Jun 2026 — verified via curl + PDF render + UI screenshot)
+- Legend note / credit line: settings.legend_note prints italic inside each page's legend box (PDF + SVG); input in Document & Output
+- Steepest-grade callouts: page_elevation computes sustained ≥5% grades, top 3 per page with 0.08-t min separation; rendered as "▲/▼ N% grade" amber callouts with dashed leader above the elevation band; ELEVATION caption moved top-right; band raised (u −0.175..−0.255) to clear legend box
+
 ## Backlog / Future (P1/P2)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass

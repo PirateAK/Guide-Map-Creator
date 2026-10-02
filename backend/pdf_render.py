@@ -236,7 +236,7 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
             draw_perp(t, u_pt + sgn * 0.014, u_lab * 0.9, c, lw=0.5 * sc)
             ax.text(lx, ly, it["label"], fontsize=pt(6.6), color=C["marker_label"], fontweight="bold", ha=ha, va=va)
 
-    _draw_legend(fig, ax, landscape, sc, C)
+    _draw_legend(fig, ax, landscape, sc, C, settings.get("legend_note", ""))
     if built.get("elevation"):
         _draw_elevation(ax, built["elevation"], xy, sc)
     if built.get("footnotes"):
@@ -251,7 +251,7 @@ def _draw_elevation(ax, elevation, xy, sc):
     pts_e = elevation["points"]
     mn, mx = elevation["min_ft"], elevation["max_ft"]
     rng = max(1.0, mx - mn)
-    top, bot = -0.20, -0.29
+    top, bot = -0.175, -0.255
 
     def u_of(ft):
         return bot + (ft - mn) / rng * (top - bot)
@@ -260,8 +260,17 @@ def _draw_elevation(ax, elevation, xy, sc):
     poly = line_pts + [xy(pts_e[-1]["t"], bot), xy(pts_e[0]["t"], bot)]
     ax.fill([p[0] for p in poly], [p[1] for p in poly], color="#94A3B8", alpha=0.30, zorder=1)
     ax.plot([p[0] for p in line_pts], [p[1] for p in line_pts], color="#64748B", lw=1.0 * sc, zorder=2)
-    tx, ty = xy(0.002, top + 0.012)
-    ax.text(tx, ty, f"ELEVATION  \u2022  {mn:,} \u2013 {mx:,} ft", fontsize=5.6 * sc, color="#64748B")
+    tx, ty = xy(0.998, top + 0.012)
+    ax.text(tx, ty, f"ELEVATION  \u2022  {mn:,} \u2013 {mx:,} ft", fontsize=5.6 * sc, color="#64748B",
+            ha="right")
+    for s in elevation.get("steep", []):
+        px, py = xy(s["t"], top + 0.022)
+        arrow = "\u25b2" if s["up"] else "\u25bc"
+        ax.text(px, py, f"{arrow} {s['grade']:.0f}% grade", fontsize=5.8 * sc, color="#B45309",
+                ha="center", fontweight="bold")
+        qx, qy = xy(s["t"], top + 0.006)
+        rx, ry = xy(s["t"], bot)
+        ax.plot([qx, rx], [qy, ry], color="#B45309", lw=0.6 * sc, ls=(0, (2, 2)), zorder=3)
 
 
 def _draw_footnotes(ax, footnotes, landscape, sc, C):
@@ -282,7 +291,8 @@ def _draw_footnotes(ax, footnotes, landscape, sc, C):
                 color="#334155", zorder=9)
 
 
-def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS):
+def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS, note=""):
+    note = (note or "").strip()[:90]
     def pt(x):
         return x * sc
 
@@ -296,6 +306,8 @@ def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS):
     ]
     x0, y0 = (0.045, 0.045) if landscape else (0.045, 0.035)
     bw, bh = (0.26, 0.145) if landscape else (0.42, 0.115)
+    if note:
+        bh += 0.028 if landscape else 0.022
     ax.add_patch(plt.Rectangle((x0, y0), bw, bh, facecolor="white", edgecolor="#CBD5E1",
                                lw=0.8 * sc, zorder=8))
     ax.text(x0 + 0.012, y0 + bh - 0.022, "LEGEND", fontsize=pt(6.5), fontweight="bold",
@@ -306,3 +318,6 @@ def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS):
         ey = y0 + bh - 0.047 - row * 0.032
         ax.add_patch(plt.Rectangle((ex, ey - 0.005), 0.014, 0.011, facecolor=c, zorder=9))
         ax.text(ex + 0.021, ey, label, fontsize=pt(5.4), color="#334155", va="center", zorder=9)
+    if note:
+        ax.text(x0 + 0.012, y0 + 0.014, note, fontsize=pt(5.2), color="#64748B",
+                style="italic", zorder=9)

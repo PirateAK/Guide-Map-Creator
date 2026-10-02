@@ -195,11 +195,37 @@ def page_elevation(route, page):
     if len(pts) < 2:
         return None
     out = sorted(
-        [{"t": max(0.0, min(1.0, (p["mile"] - s) / (e - s))), "ft": p["ft"]} for p in pts],
+        [{"t": max(0.0, min(1.0, (p["mile"] - s) / (e - s))), "ft": p["ft"], "mile": p["mile"]} for p in pts],
         key=lambda x: x["t"],
     )
     fts = [p["ft"] for p in out]
-    return {"points": out, "min_ft": min(fts), "max_ft": max(fts)}
+
+    # steepest-grade callouts (>=5% sustained), top 3 per page
+    runs = []
+    cur = None
+    for a, b in zip(out, out[1:]):
+        run = abs(b["mile"] - a["mile"])
+        if run < 0.02:
+            continue
+        g = (b["ft"] - a["ft"]) / (run * 5280) * 100
+        if abs(g) >= 5:
+            if cur and (a["t"] - cur["end_t"]) < 0.02 and (g > 0) == cur["up"]:
+                cur["end_t"] = b["t"]
+                cur["grade"] = max(cur["grade"], abs(g))
+            else:
+                cur = {"start_t": a["t"], "end_t": b["t"], "grade": abs(g), "up": g > 0}
+                runs.append(cur)
+    runs.sort(key=lambda r: -r["grade"])
+    steep = []
+    for r in runs:
+        mid = (r["start_t"] + r["end_t"]) / 2
+        if any(abs(mid - s["t"]) < 0.08 for s in steep):
+            continue
+        steep.append({"t": round(mid, 4), "grade": round(r["grade"], 1), "up": r["up"]})
+        if len(steep) == 3:
+            break
+    return {"points": [{"t": p["t"], "ft": p["ft"]} for p in out],
+            "min_ft": min(fts), "max_ft": max(fts), "steep": steep}
 
 
 def build_page(route, page, settings, markers):

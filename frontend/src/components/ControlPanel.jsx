@@ -116,6 +116,17 @@ export const ControlPanel = ({
                   onChange={(e) => setSettings({ ...settings, max_pages: Math.max(1, Math.min(12, parseInt(e.target.value) || 2)) })} />
               </div>
               <div className="space-y-1.5">
+                <Label htmlFor="legendnote">Legend note / credit line</Label>
+                <Input
+                  id="legendnote"
+                  data-testid="legend-note-input"
+                  placeholder="e.g. © 2026 Jane's Alaska Guides"
+                  maxLength={90}
+                  value={settings.legend_note || ""}
+                  onChange={(e) => setSettings({ ...settings, legend_note: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
                 <Label>Color theme</Label>
                 <Select value={settings.theme || "classic"} onValueChange={(v) => setSettings({ ...settings, theme: v })}>
                   <SelectTrigger data-testid="theme-select"><SelectValue /></SelectTrigger>
