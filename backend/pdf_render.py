@@ -223,7 +223,7 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
             draw_perp(t, u_pt + sgn * 0.012, u_lab * 0.9, c, lw=0.5 * sc)
             ax.text(lx, ly, it["label"], fontsize=pt(6.2), color=c, ha=ha, va=va)
         elif kind == "marker":
-            c = C["marker"]
+            c = it.get("color") or C["marker"]
             offline = it.get("mode") == "offline"
             off = min(it.get("offset_miles", 0) or 0.3, 1.5)
             u_pt = sgn * (0.025 + off * 0.03) if offline else 0
@@ -234,13 +234,17 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
             ax.text(px, py, ICON_GLYPH.get(it.get("icon"), "\u2605"), fontsize=pt(5.8), color="white",
                     ha="center", va="center", fontweight="bold", zorder=6)
             draw_perp(t, u_pt + sgn * 0.014, u_lab * 0.9, c, lw=0.5 * sc)
-            ax.text(lx, ly, it["label"], fontsize=pt(6.6), color=C["marker_label"], fontweight="bold", ha=ha, va=va)
+            ax.text(lx, ly, it["label"], fontsize=pt(6.6),
+                    color=it.get("color") or C["marker_label"], fontweight="bold", ha=ha, va=va)
 
     _draw_legend(fig, ax, landscape, sc, C, settings.get("legend_note", ""))
     if built.get("elevation"):
         _draw_elevation(ax, built["elevation"], xy, sc)
     if built.get("footnotes"):
         _draw_footnotes(ax, built["footnotes"], landscape, sc, C)
+    if built.get("caption"):
+        fig.text(0.5, 0.034, built["caption"], fontsize=pt(7.2), color="#334155",
+                 ha="center", style="italic")
     if crowded:
         fig.text(0.5, 0.015, "Dense page \u2014 consider increasing the page count for readability.",
                  fontsize=pt(6.5), color="#B45309", ha="center", style="italic")

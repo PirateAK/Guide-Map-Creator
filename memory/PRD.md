@@ -68,6 +68,10 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Revoke share: DELETE /api/projects/{id}/share nulls the token; list_projects returns `shared` flag; Link2Off button appears on shared project rows; old links return 404
 - Marker list sorted by mile in ControlPanel (display-only sort)
 
+## Iteration 8 (Jun 2026 — verified via curl + PDF render + UI automation)
+- Marker colors: Marker.color field, 8-swatch picker in editor, color applied to circle/branch/label in SVG + PDF, color dot in marker list rows
+- Page notes: settings.page_notes {page_num: caption}; dashed caption input under each preview page; italic caption rendered bottom-center of page in SVG + PDF (160-char cap via build_page "caption")
+
 ## Backlog / Future (P1/P2)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass

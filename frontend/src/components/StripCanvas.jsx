@@ -169,7 +169,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       return;
     }
     if (it.kind === "marker") {
-      const c = C.marker;
+      const c = it.color || C.marker;
       const offline = it.mode === "offline";
       const off = Math.min(it.offset_miles || 0.3, 1.5);
       const uPt = offline ? sgn * (0.025 + off * 0.03) : 0;
@@ -195,7 +195,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
         </g>
       );
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FSc(6.6)} fontWeight="700" fill={C.marker_label} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(6.6)} fontWeight="700" fill={it.color || C.marker_label} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -324,6 +324,11 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
             </text>
           )}
         </g>
+        {page.caption && (
+          <text data-testid={`page-caption-${page.page_num}`} x={W / 2} y={H - H * 0.028} fontSize={FSc(7.2)} fill="#334155" fontStyle="italic" textAnchor="middle">
+            {page.caption}
+          </text>
+        )}
         {page.crowded && (
           <text x={W / 2} y={H - 8} fontSize={FSc(6.5)} fill="#B45309" fontStyle="italic" textAnchor="middle">
             Dense page — consider increasing the page count for readability.
@@ -334,24 +339,35 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   );
 }
 
-export const StripCanvas = ({ pagesData, settings, onRouteClick, onMarkerClick, onMarkerDrag, readOnly = false }) => {
+export const StripCanvas = ({ pagesData, settings, onRouteClick, onMarkerClick, onMarkerDrag, onPageNoteChange, readOnly = false }) => {
   if (!pagesData) return null;
   const noop = () => {};
   return (
     <div className="space-y-6" data-testid="strip-canvas">
       {pagesData.pages.map((page) => (
-        <PageSvg
-          key={page.page_num}
-          page={page}
-          settings={settings}
-          roadName={pagesData.road_name}
-          region={pagesData.region}
-          nPages={pagesData.pages.length}
-          onRouteClick={onRouteClick || noop}
-          onMarkerClick={onMarkerClick || noop}
-          onMarkerDrag={onMarkerDrag || noop}
-          readOnly={readOnly}
-        />
+        <div key={page.page_num} className="space-y-1.5">
+          <PageSvg
+            page={page}
+            settings={settings}
+            roadName={pagesData.road_name}
+            region={pagesData.region}
+            nPages={pagesData.pages.length}
+            onRouteClick={onRouteClick || noop}
+            onMarkerClick={onMarkerClick || noop}
+            onMarkerDrag={onMarkerDrag || noop}
+            readOnly={readOnly}
+          />
+          {!readOnly && onPageNoteChange && (
+            <input
+              data-testid={`page-note-input-${page.page_num}`}
+              className="mx-auto block w-full max-w-xl rounded-md border border-dashed border-slate-300 bg-transparent px-3 py-1.5 text-center text-xs italic text-slate-600 placeholder:text-slate-400 focus:border-blue-400 focus:outline-none"
+              placeholder={`Add a caption for page ${page.page_num} — driving tip, warning…`}
+              maxLength={160}
+              value={(settings.page_notes || {})[String(page.page_num)] || ""}
+              onChange={(e) => onPageNoteChange(page.page_num, e.target.value)}
+            />
+          )}
+        </div>
       ))}
     </div>
   );

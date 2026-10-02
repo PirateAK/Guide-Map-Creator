@@ -167,6 +167,7 @@ def page_items(route, page, settings, markers):
                       "label": mk.get("label") or mk.get("icon", "POI"),
                       "icon": mk.get("icon", "star"), "mode": mk.get("mode", "online"),
                       "note": (mk.get("note") or "").strip(),
+                      "color": mk.get("color") or "",
                       "offset_miles": mk.get("offset_miles", 0), "side": mk.get("side", "above")})
     # zero point
     if lo <= 0 <= hi:
@@ -233,4 +234,6 @@ def build_page(route, page, settings, markers):
     elevation = None
     if settings.get("toggles", {}).get("elevation", True):
         elevation = page_elevation(route, page)
-    return {**page, "items": items, "crowded": crowded, "footnotes": footnotes, "elevation": elevation}
+    caption = (settings.get("page_notes") or {}).get(str(page["page_num"]), "").strip()[:160]
+    return {**page, "items": items, "crowded": crowded, "footnotes": footnotes,
+            "elevation": elevation, "caption": caption}

@@ -207,9 +207,12 @@ export const ControlPanel = ({
                     <div className="space-y-1.5">
                       {[...markers].sort((a, b) => a.mile - b.mile).map((m) => (
                         <div key={m.id} className="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-1.5 text-sm" data-testid={`marker-row-${m.id}`}>
-                          <button className="text-left flex-1 hover:text-blue-700" data-testid={`marker-edit-${m.id}`} onClick={() => onEditMarker(m.id)}>
-                            <span className="font-medium text-slate-800">{m.label || ICON_LABELS[m.icon]}</span>
-                            <span className="ml-2 text-xs text-slate-500">mi {Math.abs(m.mile).toFixed(1)}{m.mile < 0 ? " (back)" : ""} · {m.mode === "offline" ? "off-line" : "on-line"}</span>
+                          <button className="text-left flex-1 hover:text-blue-700 flex items-center gap-2" data-testid={`marker-edit-${m.id}`} onClick={() => onEditMarker(m.id)}>
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: m.color || "#D97706" }} />
+                            <span>
+                              <span className="font-medium text-slate-800">{m.label || ICON_LABELS[m.icon]}</span>
+                              <span className="ml-2 text-xs text-slate-500">mi {Math.abs(m.mile).toFixed(1)}{m.mile < 0 ? " (back)" : ""} · {m.mode === "offline" ? "off-line" : "on-line"}</span>
+                            </span>
                           </button>
                           <button className="text-slate-400 hover:text-red-600" data-testid={`marker-delete-${m.id}`} onClick={() => onDeleteMarker(m.id)}>
                             <Trash2 size={14} />

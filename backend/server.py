@@ -48,6 +48,7 @@ class Settings(BaseModel):
     include_cover: bool = True
     theme: str = "classic"
     legend_note: str = ""
+    page_notes: dict = {}
     toggles: Toggles = Toggles()
 
 
@@ -68,6 +69,7 @@ class Marker(BaseModel):
     side: str = "above"
     offset_miles: float = 0.0
     note: str = ""
+    color: str = ""
 
 
 class GeocodeRequest(BaseModel):

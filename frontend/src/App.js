@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS = {
   include_cover: true,
   theme: "classic",
   legend_note: "",
+  page_notes: {},
   toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true, elevation: true },
 };
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -396,7 +397,16 @@ function MapCreator() {
               <p className="text-sm">Geocoding, querying OpenStreetMap & stitching the road… (can take up to a minute for new areas)</p>
             </div>
           )}
-          <StripCanvas pagesData={pagesData} settings={settings} onRouteClick={onRouteClick} onMarkerClick={onEditMarker} onMarkerDrag={onMarkerDrag} />
+          <StripCanvas
+            pagesData={pagesData}
+            settings={settings}
+            onRouteClick={onRouteClick}
+            onMarkerClick={onEditMarker}
+            onMarkerDrag={onMarkerDrag}
+            onPageNoteChange={(pageNum, text) =>
+              setSettings((s) => ({ ...s, page_notes: { ...(s.page_notes || {}), [String(pageNum)]: text } }))
+            }
+          />
         </main>
       </div>
       </div>
