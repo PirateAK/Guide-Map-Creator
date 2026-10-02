@@ -19,6 +19,7 @@ from geometry import cumulative_miles, project_point
 from map_layout import build_page, compute_pages
 from overpass_client import geocode
 from pdf_render import render_book, render_pdf
+from places import find_places
 from route_builder import BuildError, build_route
 from db_conn import get_client_db
 
@@ -49,6 +50,8 @@ class Settings(BaseModel):
     theme: str = "classic"
     legend_note: str = ""
     page_notes: dict = {}
+    view_mode: str = "schematic"
+    smoothing: int = 40
     toggles: Toggles = Toggles()
 
 
@@ -149,6 +152,23 @@ def routes_project(route_id: str, req: ProjectPointRequest):
         warning = f"Point is {off:.1f} mi from the route; snapped to nearest point (mile {mile})."
     return {"mile": mile, "offset_miles": round(off, 2), "warning": warning,
             "snapped": {"lat": snapped[0], "lon": snapped[1]}}
+
+
+class PlacesRequest(BaseModel):
+    group: str = "essentials"
+    radius_ft: int = 500
+
+
+@api.post("/routes/{route_id}/places")
+def routes_places(route_id: str, req: PlacesRequest):
+    doc = _get_route(route_id)
+    try:
+        places = find_places(doc, req.group, req.radius_ft)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    return {"group": req.group, "radius_ft": req.radius_ft, "places": places}
 
 
 @api.post("/geocode")

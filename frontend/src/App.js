@@ -21,6 +21,8 @@ const DEFAULT_SETTINGS = {
   theme: "classic",
   legend_note: "",
   page_notes: {},
+  view_mode: "schematic",
+  smoothing: 40,
   toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true, elevation: true },
 };
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -147,6 +149,29 @@ function MapCreator() {
   const onDeleteMarker = (id) => {
     setMarkers(markers.filter((x) => x.id !== id));
     setEditor({ open: false, initial: null });
+  };
+
+  const onTogglePlace = (p, checked) => {
+    const id = `poi-${p.id}`;
+    if (checked) {
+      setMarkers((prev) =>
+        prev.some((m) => m.id === id)
+          ? prev
+          : [...prev, {
+              id,
+              mile: p.mile,
+              label: p.name,
+              icon: p.icon,
+              mode: p.offset_miles > 0.08 ? "offline" : "online",
+              side: p.side,
+              offset_miles: p.offset_miles,
+              note: "",
+              color: "",
+            }]
+      );
+    } else {
+      setMarkers((prev) => prev.filter((m) => m.id !== id));
+    }
   };
 
   const onExport = async () => {
@@ -373,7 +398,7 @@ function MapCreator() {
             onDeleteProject={onDeleteProject} savingProject={savingProject}
             onBatchExport={onBatchExport} batchExporting={batchExporting}
             onShareProject={onShareProject} onExportProjects={onExportProjects} onImportProjects={onImportProjects}
-            onRevokeShare={onRevokeShare}
+            onRevokeShare={onRevokeShare} onTogglePlace={onTogglePlace}
           />
         </aside>
 

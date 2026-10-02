@@ -7,8 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion";
 import { Separator } from "./ui/separator";
 import { Checkbox } from "./ui/checkbox";
+import { Slider } from "./ui/slider";
 import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download } from "lucide-react";
 import { ICON_LABELS } from "../lib/mapTheme";
+import { PlacesPanel } from "./PlacesPanel";
 
 const TOGGLE_DEFS = [
   ["mile_markers", "Mile markers"],
@@ -32,6 +34,7 @@ export const ControlPanel = ({
   markers, onEditMarker, onDeleteMarker,
   projects, onSaveProject, onLoadProject, onDeleteProject, savingProject,
   onBatchExport, batchExporting, onShareProject, onExportProjects, onImportProjects, onRevokeShare,
+  onTogglePlace,
 }) => {
   const [address, setAddress] = useState("");
   const [mileVal, setMileVal] = useState("");
@@ -137,6 +140,31 @@ export const ControlPanel = ({
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-1.5">
+                <Label>Line style</Label>
+                <Select value={settings.view_mode || "schematic"} onValueChange={(v) => setSettings({ ...settings, view_mode: v })}>
+                  <SelectTrigger data-testid="view-mode-select"><SelectValue /></SelectTrigger>
+                  <SelectContent className="bg-white">
+                    <SelectItem value="schematic">Schematic (straight line)</SelectItem>
+                    <SelectItem value="true">True road shape</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {settings.view_mode === "true" && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label>Shape smoothing</Label>
+                    <span className="text-xs text-slate-500">{settings.smoothing ?? 40}</span>
+                  </div>
+                  <Slider
+                    data-testid="smoothing-slider"
+                    value={[settings.smoothing ?? 40]}
+                    min={0} max={100} step={5}
+                    onValueChange={([v]) => setSettings({ ...settings, smoothing: v })}
+                  />
+                  <p className="text-[11px] text-slate-400">0 = raw GPS trace · 100 = gentle curves</p>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-sm text-slate-700">PDF cover page</span>
                 <Switch
@@ -222,6 +250,17 @@ export const ControlPanel = ({
                     </div>
                   )}
                 </>
+              )}
+            </AccordionContent>
+          </AccordionItem>
+
+          <AccordionItem value="places">
+            <AccordionTrigger className="text-sm font-semibold text-slate-800">Places Along Route</AccordionTrigger>
+            <AccordionContent className="pt-1">
+              {!route ? (
+                <p className="text-xs text-slate-500">Build a route first — then I'll find gas, food, lodging and more along it.</p>
+              ) : (
+                <PlacesPanel route={route} markers={markers} onTogglePlace={onTogglePlace} />
               )}
             </AccordionContent>
           </AccordionItem>

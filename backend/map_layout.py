@@ -49,11 +49,13 @@ def _sup(n):
 ICON_GLYPH = {
     "lodging": "L", "parking": "P", "food": "F", "viewpoint": "V",
     "star": "\u2605", "info": "i", "trailhead": "T", "fuel": "G",
+    "camp": "C", "museum": "M", "medical": "+", "shop": "S",
 }
 
 ICON_LABELS = {
     "lodging": "Lodging", "parking": "Parking", "food": "Food", "viewpoint": "Viewpoint",
     "star": "Point of Interest", "info": "Info", "trailhead": "Trailhead", "fuel": "Fuel",
+    "camp": "Campground", "museum": "Museum", "medical": "Medical", "shop": "Shop",
 }
 
 ASSET_GLYPH = {"hospital": "H", "airport": "A", "park": "P"}
@@ -237,6 +239,45 @@ def page_elevation(route, page):
             "min_ft": min(fts), "max_ft": max(fts), "steep": steep}
 
 
+def page_path(route, page, smoothing=40):
+    """True-shape path for a page: [{t, x, y}] with x in [0,1] along axis, y perpendicular (u units)."""
+    pl = route.get("polyline") or []
+    s, e = page["start_mile"], page["end_mile"]
+    lo, hi = min(s, e), max(s, e)
+    pts = [p for p in pl if lo - 0.02 <= p["mile"] <= hi + 0.02]
+    if len(pts) < 3:
+        return None
+    k = math.cos(math.radians(pts[0]["lat"]))
+    raw = sorted(((p["mile"] - s) / (e - s), p["lon"] * k, p["lat"]) for p in pts)
+    n = 120
+    rs, j = [], 0
+    for i in range(n):
+        t = i / (n - 1)
+        while j < len(raw) - 2 and raw[j + 1][0] < t:
+            j += 1
+        a, b = raw[j], raw[j + 1]
+        f = 0.0 if b[0] == a[0] else max(0.0, min(1.0, (t - a[0]) / (b[0] - a[0])))
+        rs.append([t, a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])])
+    win = 1 + 2 * int(round(max(0, min(100, smoothing or 0)) / 100 * 12))
+    if win > 1:
+        half = win // 2
+        for col in (1, 2):
+            vals = [r[col] for r in rs]
+            for i in range(n):
+                a0, a1 = max(0, i - half), min(n, i + half + 1)
+                rs[i][col] = sum(vals[a0:a1]) / (a1 - a0)
+    x0, y0 = rs[0][1], rs[0][2]
+    ang = math.atan2(rs[-1][2] - y0, rs[-1][1] - x0)
+    ca, sa = math.cos(-ang), math.sin(-ang)
+    rot = [(t, (x - x0) * ca - (y - y0) * sa, (x - x0) * sa + (y - y0) * ca) for t, x, y in rs]
+    xmin, xmax = min(r[1] for r in rot), max(r[1] for r in rot)
+    span = (xmax - xmin) or 1e-9
+    norm = [(t, (x - xmin) / span, y / span) for t, x, y in rot]
+    ymax = max(abs(y) for _, _, y in norm) or 1e-9
+    yscale = min(1.0, 0.10 / ymax)
+    return [{"t": round(t, 4), "x": round(x, 4), "y": round(y * yscale, 4)} for t, x, y in norm]
+
+
 def _page_bearing(route, page):
     pl = route.get("polyline") or []
     if len(pl) < 2:
@@ -268,6 +309,9 @@ def build_page(route, page, settings, markers):
                for s in sorted({it.get("subtype") for it in items if it["kind"] == "asset"} - {None})]
     glyph_lines = ["  \u00b7  ".join(glyphs[i:i + 3]) for i in range(0, min(len(glyphs), 6), 3)]
 
+    path = None
+    if settings.get("view_mode") == "true":
+        path = page_path(route, page, settings.get("smoothing", 40))
     return {**page, "items": items, "crowded": crowded, "footnotes": footnotes,
             "elevation": elevation, "caption": caption, "glyph_lines": glyph_lines,
-            "bearing": _page_bearing(route, page)}
+            "path": path, "bearing": _page_bearing(route, page)}

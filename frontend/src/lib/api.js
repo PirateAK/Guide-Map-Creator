@@ -21,3 +21,5 @@ export const getShared = (token) => axios.get(`${API}/share/${token}`).then((r) 
 export const getSharedPdf = (token) => axios.get(`${API}/share/${token}/pdf`, { responseType: "blob" }).then((r) => r.data);
 export const exportProjects = () => axios.get(`${API}/projects/export`, { responseType: "blob" }).then((r) => r.data);
 export const importProjects = (payload) => axios.post(`${API}/projects/import`, payload).then((r) => r.data);
+export const fetchPlaces = (routeId, group, radiusFt) =>
+  axios.post(`${API}/routes/${routeId}/places`, { group, radius_ft: radiusFt }).then((r) => r.data);

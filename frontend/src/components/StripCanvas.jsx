@@ -23,9 +23,24 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   const C = getTheme(settings.theme);
   const FSc = (pt) => FS(pt) * sc;
 
-  const xy = (t, u) => {
+  const xyLin = (t, u) => {
     if (landscape) return [W * (0.07 + t * 0.86), H * (0.5 - u)];
     return [W * (0.5 + (u / aspect) * 0.75), H * (0.12 + t * 0.76)];
+  };
+  const path = page.path && page.path.length > 1 ? page.path : null;
+  const pathPx = path ? path.map((p) => xyLin(p.x, p.y)) : null;
+  const uScale = landscape ? H : (W * 0.75) / aspect;
+  const xy = (t, u) => {
+    if (!pathPx) return xyLin(t, u);
+    const ft = Math.max(0, Math.min(1, t)) * (path.length - 1);
+    const i0 = Math.min(path.length - 2, Math.floor(ft));
+    const f = ft - i0;
+    const a = pathPx[i0], b = pathPx[i0 + 1];
+    const px = a[0] + f * (b[0] - a[0]), py = a[1] + f * (b[1] - a[1]);
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const ln = Math.hypot(dx, dy) || 1;
+    const nx = dy / ln, ny = -dx / ln;
+    return [px + u * uScale * nx, py + u * uScale * ny];
   };
 
   const laneStep = landscape ? 0.052 : 0.045;
@@ -35,6 +50,14 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
     const rect = svgRef.current.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / rect.width) * W;
     const py = ((e.clientY - rect.top) / rect.height) * H;
+    if (pathPx) {
+      let bi = 0, bd = Infinity;
+      pathPx.forEach(([x, y], i) => {
+        const d = (x - px) * (x - px) + (y - py) * (y - py);
+        if (d < bd) { bd = d; bi = i; }
+      });
+      return path[bi].t;
+    }
     const t = landscape ? (px / W - 0.07) / 0.86 : (py / H - 0.12) / 0.76;
     return Math.max(0, Math.min(1, t));
   };
@@ -70,8 +93,14 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
     onRouteClick(mileFromT(t));
   };
 
-  const [x0, y0] = xy(0, 0);
-  const [x1, y1] = xy(1, 0);
+  const [x0, y0] = xyLin(0, 0);
+  const [x1, y1] = xyLin(1, 0);
+  const bandLo = pathPx
+    ? Math.min(...pathPx.map((p) => (landscape ? p[1] : p[0]))) - 20
+    : (landscape ? y0 - 17 : x0 - 17);
+  const bandHi = pathPx
+    ? Math.max(...pathPx.map((p) => (landscape ? p[1] : p[0]))) + 20
+    : (landscape ? y0 + 17 : x0 + 17);
   const els = [];
   const markerEls = [];
 
@@ -229,12 +258,21 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
           {region}
         </text>
 
-        <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={C.line} strokeWidth={7 * sc} strokeLinecap="round" />
+        {pathPx ? (
+          <polyline
+            points={pathPx.map((p) => p.join(",")).join(" ")}
+            fill="none" stroke={C.line} strokeWidth={7 * sc}
+            strokeLinecap="round" strokeLinejoin="round"
+            data-testid={`route-trueline-${page.page_num}`}
+          />
+        ) : (
+          <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={C.line} strokeWidth={7 * sc} strokeLinecap="round" />
+        )}
         <rect
-          x={landscape ? x0 : x0 - 17}
-          y={landscape ? y0 - 17 : y0}
-          width={landscape ? x1 - x0 : 34}
-          height={landscape ? 34 : y1 - y0}
+          x={landscape ? x0 : bandLo}
+          y={landscape ? bandLo : y0}
+          width={landscape ? x1 - x0 : bandHi - bandLo}
+          height={landscape ? bandHi - bandLo : y1 - y0}
           fill="#ffffff"
           fillOpacity={0.01}
           className={readOnly ? "" : "cursor-crosshair"}
@@ -250,9 +288,9 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
           const bot = -0.255;
           const rng = Math.max(1, max_ft - min_ft);
           const uOf = (ft) => bot + ((ft - min_ft) / rng) * (top - bot);
-          const linePts = points.map((p) => xy(p.t, uOf(p.ft)));
-          const poly = [...linePts, xy(points[points.length - 1].t, bot), xy(points[0].t, bot)];
-          const [tx, ty] = xy(0.998, top + 0.012);
+          const linePts = points.map((p) => xyLin(p.t, uOf(p.ft)));
+          const poly = [...linePts, xyLin(points[points.length - 1].t, bot), xyLin(points[0].t, bot)];
+          const [tx, ty] = xyLin(0.998, top + 0.012);
           return (
             <g data-testid={`elevation-band-${page.page_num}`}>
               <polygon points={poly.map((p) => p.join(",")).join(" ")} fill="#94A3B8" opacity={0.3} />
@@ -261,9 +299,9 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
                 {`ELEVATION • ${min_ft.toLocaleString()} – ${max_ft.toLocaleString()} ft`}
               </text>
               {(page.elevation.steep || []).map((st, i) => {
-                const [sx, sy] = xy(st.t, top + 0.022);
-                const [qx, qy] = xy(st.t, top + 0.006);
-                const [rx, ry] = xy(st.t, bot);
+                const [sx, sy] = xyLin(st.t, top + 0.022);
+                const [qx, qy] = xyLin(st.t, top + 0.006);
+                const [rx, ry] = xyLin(st.t, bot);
                 return (
                   <g key={i} data-testid={`steep-callout-${page.page_num}-${i}`}>
                     <line x1={qx} y1={qy} x2={rx} y2={ry} stroke="#B45309" strokeWidth={0.8 * sc} strokeDasharray="3,3" />

@@ -139,16 +139,39 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
         m0, m1 = 0.07, 0.93
         line_u = 0.5
 
-        def xy(t, u):
+        def xy_lin(t, u):
             return m0 + t * (m1 - m0), line_u + u
         ha_rot = 0
     else:
         m0, m1 = 0.88, 0.12
         line_u = 0.5
 
-        def xy(t, u):
+        def xy_lin(t, u):
             return line_u + u / aspect * 0.75, m0 + t * (m1 - m0)
         ha_rot = 0
+
+    path = built.get("path")
+    if path and len(path) > 1:
+        pix = []
+        for p_ in path:
+            X, Y = xy_lin(p_["x"], p_["y"])
+            pix.append((X * w, Y * h))
+        u_scale = h if landscape else w * 0.75 / aspect
+        n_path = len(path)
+
+        def xy(t, u):
+            ft = max(0.0, min(1.0, t)) * (n_path - 1)
+            i0 = min(n_path - 2, int(ft))
+            f = ft - i0
+            a, b = pix[i0], pix[i0 + 1]
+            px = a[0] + f * (b[0] - a[0])
+            py = a[1] + f * (b[1] - a[1])
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            ln = (dx * dx + dy * dy) ** 0.5 or 1.0
+            nx, ny = -dy / ln, dx / ln
+            return (px + u * u_scale * nx) / w, (py + u * u_scale * ny) / h
+    else:
+        xy = xy_lin
 
     # header
     fig.text(0.05, 0.965, route["road_name"], fontsize=pt(15), fontweight="bold", color="#0F172A", family="DejaVu Sans")
@@ -158,9 +181,14 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
     fig.text(0.95, 0.965, route.get("region", ""), fontsize=pt(9), color="#64748B", ha="right")
 
     # route line
-    p_start, p_end = xy(0, 0), xy(1, 0)
-    ax.plot([p_start[0], p_end[0]], [p_start[1], p_end[1]], color=C["line"], lw=5 * sc,
-            solid_capstyle="round", zorder=2)
+    if path and len(path) > 1:
+        line_xy = [xy_lin(p_["x"], p_["y"]) for p_ in path]
+        ax.plot([q[0] for q in line_xy], [q[1] for q in line_xy], color=C["line"], lw=5 * sc,
+                solid_capstyle="round", solid_joinstyle="round", zorder=2)
+    else:
+        p_start, p_end = xy(0, 0), xy(1, 0)
+        ax.plot([p_start[0], p_end[0]], [p_start[1], p_end[1]], color=C["line"], lw=5 * sc,
+                solid_capstyle="round", zorder=2)
 
     def draw_perp(t, u1, u2, color, lw=0.8 * sc, ls="-"):
         a, b = xy(t, u1), xy(t, u2)
@@ -243,7 +271,7 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
     if built.get("bearing") is not None:
         _draw_compass(ax, built["bearing"], landscape, sc, w, h)
     if built.get("elevation"):
-        _draw_elevation(ax, built["elevation"], xy, sc)
+        _draw_elevation(ax, built["elevation"], xy_lin, sc)
     if built.get("footnotes"):
         _draw_footnotes(ax, built["footnotes"], landscape, sc, C)
     if built.get("caption"):
