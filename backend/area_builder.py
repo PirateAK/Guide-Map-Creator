@@ -132,7 +132,8 @@ def build_area(region, mode, query, radius_ft=1320, include_buildings=False):
         return round(x / width_m, 4), round(y / width_m, 4)
 
     bb = f"({s:.4f},{w:.4f},{n:.4f},{e:.4f})"
-    data = overpass_query(_content_query(bb))
+    from region_cache import content_response, buildings_response
+    data = content_response(s, w, n, e) or overpass_query(_content_query(bb))
 
     roads, water_lines, water_polys, pois = [], [], [], []
     name_best = {}
@@ -185,7 +186,7 @@ def build_area(region, mode, query, radius_ft=1320, include_buildings=False):
     warnings = []
     if include_buildings:
         try:
-            bdata = overpass_query(f'[out:json][timeout:60];way["building"]{bb};out geom;')
+            bdata = buildings_response(s, w, n, e) or overpass_query(f'[out:json][timeout:60];way["building"]{bb};out geom;')
             for el in bdata.get("elements", [])[:1200]:
                 if el.get("type") != "way" or not el.get("geometry"):
                     continue

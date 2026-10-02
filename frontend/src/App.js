@@ -4,7 +4,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 import { Button } from "./components/ui/button";
-import { Download, Loader2, Map as MapIcon, Printer, Route as RouteIcon, TriangleAlert, WifiOff } from "lucide-react";
+import { DatabaseZap, Download, Loader2, Map as MapIcon, Printer, Route as RouteIcon, TriangleAlert, WifiOff } from "lucide-react";
 import { ControlPanel } from "./components/ControlPanel";
 import { StripCanvas } from "./components/StripCanvas";
 import { MarkerEditor } from "./components/MarkerEditor";
@@ -12,6 +12,7 @@ import { CandidatePicker } from "./components/CandidatePicker";
 import { AreaPanel } from "./components/AreaPanel";
 import { AreaCanvas } from "./components/AreaCanvas";
 import { AreaMarkerEditor } from "./components/AreaMarkerEditor";
+import { OfflinePanel } from "./components/OfflinePanel";
 import SharePage from "./pages/SharePage";
 import * as api from "./lib/api";
 
@@ -79,7 +80,7 @@ function MapCreator() {
   }, []);
 
   useEffect(() => {
-    document.title = "Linear Guide Map Creator";
+    document.title = "Guide Map Creator";
     api.listProjects().then(setProjects).catch(() => {});
   }, []);
 
@@ -485,8 +486,8 @@ function MapCreator() {
             <RouteIcon size={19} />
           </div>
           <div>
-            <h1 className="font-heading text-base font-extrabold tracking-tight leading-none">Linear Guide Map Creator</h1>
-            <p className="text-[11px] text-slate-500 leading-tight">Subway-style strip maps for US roads · vector PDF</p>
+            <h1 className="font-heading text-base font-extrabold tracking-tight leading-none">Guide Map Creator</h1>
+            <p className="text-[11px] text-slate-500 leading-tight">Strip maps · area & trail maps · offline regions · vector PDF guide books</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -499,7 +500,7 @@ function MapCreator() {
             variant="outline"
             className="border-slate-300"
             data-testid="print-button"
-            disabled={(mapType === "strip" ? !route : !areaData) || printing}
+            disabled={(mapType === "strip" ? !route : mapType === "area" ? !areaData : true) || printing}
             onClick={onPrint}
           >
             {printing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
@@ -508,7 +509,7 @@ function MapCreator() {
           <Button
             className="bg-red-600 hover:bg-red-700 text-white"
             data-testid="pdf-export-button"
-            disabled={(mapType === "strip" ? !route : !areaData) || exporting}
+            disabled={(mapType === "strip" ? !route : mapType === "area" ? !areaData : true) || exporting}
             onClick={onExport}
           >
             {exporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
@@ -547,9 +548,19 @@ function MapCreator() {
             >
               <MapIcon size={15} /> Area Map
             </button>
+            <button
+              type="button"
+              data-testid="tab-offline"
+              onClick={() => setMapType("offline")}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition-colors ${
+                mapType === "offline" ? "bg-white text-blue-700 border-b-2 border-blue-600" : "bg-slate-50 text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <DatabaseZap size={15} /> Offline Data
+            </button>
           </div>
           <div className="flex-1 min-h-0 overflow-hidden">
-          {mapType === "strip" ? (
+          {mapType === "strip" && (
           <ControlPanel
             form={form} setForm={setForm}
             settings={settings} setSettings={setSettings}
@@ -564,7 +575,8 @@ function MapCreator() {
             onRevokeShare={onRevokeShare} onTogglePlace={onTogglePlace} onTogglePlaces={onTogglePlaces}
             onDuplicateProject={onDuplicateProject}
           />
-          ) : (
+          )}
+          {mapType === "area" && (
           <AreaPanel
             areaForm={areaForm} setAreaForm={setAreaForm}
             area={areaData} building={areaBuilding} onBuild={doBuildArea}
@@ -575,11 +587,29 @@ function MapCreator() {
             onSaveProject={onSaveAreaProject} savingProject={savingAreaProject}
           />
           )}
+          {mapType === "offline" && <OfflinePanel />}
           </div>
         </aside>
 
         <main className="flex-1 overflow-auto p-4 lg:p-8">
-          {mapType === "area" ? (
+          {mapType === "offline" && (
+            <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="offline-info-state">
+              <div className="h-16 w-16 rounded-full bg-white border border-slate-200 flex items-center justify-center text-blue-600 shadow-sm">
+                <DatabaseZap size={28} />
+              </div>
+              <div className="max-w-md space-y-2">
+                <h2 className="font-heading text-lg font-bold text-slate-800">Your personal map vault</h2>
+                <p className="text-sm text-slate-500">
+                  Pre-load a town or corridor once and this app stops depending on busy public map servers for that area.
+                  Strip maps, area maps, places and elevation inside a stored region all build instantly — even with no internet.
+                </p>
+                <p className="text-xs text-slate-400">
+                  Tip for demos: pre-load your customer's region the night before. On the desktop app the data rides along on your thumb drive.
+                </p>
+              </div>
+            </div>
+          )}
+          {mapType === "area" && (
             <>
               {!areaData && !areaBuilding && (
                 <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="area-empty-state">
@@ -611,7 +641,8 @@ function MapCreator() {
                 />
               )}
             </>
-          ) : (
+          )}
+          {mapType === "strip" && (
           <>
           {!pagesData && !building && (
             <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="empty-state">
