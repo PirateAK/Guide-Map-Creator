@@ -82,6 +82,7 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - ✅ DONE (Jun 2026): Grade Threshold (configurable steep %, input under Elevation toggle); Project Duplicate (clone button per project row); Places "Check all / Uncheck all" batch buttons; Place Notes Import (OSM opening hours + phone → marker footnote)
 - P1 (queued, user approved): Grade Threshold setting (configurable steep %); Project Duplicate (clone saved project)
 - ✅ DONE (Jun 2026): Compass Toggle (north arrow on/off per map); Mile Label Density (Auto / 1 / 2 / 5 mi tick spacing)
+- ✅ DONE (Jun 2026): AREA MAPS — 2D top-down vector detail maps (new engine): Downtown/streets mode (center + radius slider/presets, all streets w/ names) and Park/trails mode (park name → trails, facilities: restrooms/parking/picnic/viewpoints). Full marker support (click/drag/address, icons, notes → NOTES box). Standalone area projects + attachable to strip-map PDFs + batch book + share links. Files: backend/area_builder.py, area_render.py; frontend AreaPanel/AreaCanvas/AreaMarkerEditor, tabs in App.js.
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2 (user idea, needs scoping): Area Detail Inset — 2D top-down inset pages: downtown all-streets blowup with selectable radius, and park mode (trails + facilities from OSM). New page type, medium-large.
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass
