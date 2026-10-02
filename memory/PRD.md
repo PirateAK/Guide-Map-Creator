@@ -76,6 +76,15 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Marker legend: build_page emits glyph_lines ("L = Lodging · F = Food …") from marker icons + asset subtypes actually on the page; rendered as extra rows inside the legend box (PDF _draw_legend extra_lines + SVG legLines), box auto-grows
 - North arrow: build_page computes per-page chord bearing from the stored polyline ("bearing"); compass circle with N arrow top-right of each page in PDF (_draw_compass, aspect-corrected Ellipse) and SVG; portrait rotates −90°; approximate by design (schematic map)
 
+## Iteration 10 (Jun 2026 — tested 16/16 backend, all frontend flows pass, iteration_8.json)
+- Offline downloads: Pause / Resume / Cancel with per-tile checkpointing (region_cache.py rewritten around ckpt {phase, unit, seq}); paused/error downloads resume exactly where they stopped; stale 'loading' regions auto-flip to 'paused' on app restart; Retry button now resumes from checkpoint instead of restarting
+- Region Packs (resale-ready): GET /api/regions/{rid}/export → .gmcregion.json (region + chunks); POST /api/regions/import restores it ready-to-serve on any machine (verified: delete + import keeps counts; offline area build served from imported pack with Overpass fully down)
+- Demo Seed Pack: backend/demo_pack.json (0.11 MB, bundled into .exe via build_desktop.bat --add-data) with Tongass Hwy strip project (3 markers w/ notes) + Downtown Ketchikan area; POST /api/demo/seed idempotent; 'Load demo sample pack' button in Saved Projects
+- Custom theming: settings.custom_theme (7 color keys, UI color pickers when theme='custom') + settings.font (sans/serif/mono → DejaVu families in PDF, matching stacks in SVG); applied across strip pages, area maps, covers, book export
+- Inset Zoom Boxes: settings.zoom_boxes [{start_mile,end_mile,label}]; map_layout.page_zooms() builds magnified item layout per intersecting page (max 2/page); rendered as white detail box w/ mini strip + range ticks + dashed leader in both PDF (_draw_zoom) and SVG (renderZoomBox); UI accordion with from/to mile + direction + label
+- Known upstream: all 3 public Overpass endpoints unreachable from pod during session — graceful (pause/resume/packs are the mitigation); demo + cached regions fully usable offline
+- NEXT SESSION (user approved, see memory/TOMORROW.md): Guide Book Builder tab — page-by-page book authoring (Front Cover / Page / Map / Back Cover), sheet editor with text + draggable images, forced page sequence with back/forward editing, digital or print-ready PDF export
+
 ## Backlog / Future (P1/P2)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
