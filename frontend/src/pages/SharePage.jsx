@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { Download, Loader2, Route as RouteIcon, Eye } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { StripCanvas } from "../components/StripCanvas";
+import { AreaCanvas } from "../components/AreaCanvas";
 import { getShared, getSharedPdf } from "../lib/api";
 
 export default function SharePage() {
@@ -49,7 +50,7 @@ export default function SharePage() {
               {data ? data.name : "Linear Guide Map"}
             </h1>
             <p className="text-[11px] text-slate-500 leading-tight">
-              {data ? `${data.road_name} · ${data.region} · ${data.total_miles} miles` : "Shared map"}
+              {data ? (data.type === "area" ? `${data.road_name} · ${data.region} · area map` : `${data.road_name} · ${data.region} · ${data.total_miles} miles`) : "Shared map"}
             </p>
           </div>
         </div>
@@ -78,7 +79,10 @@ export default function SharePage() {
             <p className="text-sm text-slate-500">{error}</p>
           </div>
         )}
-        {data && <StripCanvas pagesData={data} settings={data.settings} readOnly />}
+        {data && data.type === "area" && (
+          <AreaCanvas area={{ ...data.area, area_id: "shared" }} settings={data.settings} markers={data.markers} readOnly />
+        )}
+        {data && data.type !== "area" && <StripCanvas pagesData={data} settings={data.settings} readOnly />}
       </main>
     </div>
   );

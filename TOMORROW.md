@@ -8,6 +8,8 @@
 5. **Places Along Route** — OSM POI finder with corridor slider, category chips, checkbox placement
 6. **Select All Nearby** — Check all / Uncheck all batch buttons in Places panel
 7. **Place Notes Import** — OSM opening hours + phone auto-fill the marker's printed footnote
+8. **Compass Toggle** — north arrow on/off (Feature Layers)
+9. **Mile Label Density** — Auto / every 1 / 2 / 5 mi tick spacing
 
 ## CONFIRMED QUEUE (user approved, build in this order)
 
@@ -15,6 +17,7 @@
 
 ## Other ideas (not yet queued)
 
+0. **Area Detail Inset (user idea, Jun 2026 — needs scoping)** — a 2D top-down inset page/panel: (a) "downtown blowup" showing ALL streets within a selectable radius (feet/blocks) around a chosen point, (b) "park mode" showing trails, facilities (restrooms, picnic areas) inside a park boundary from OSM. New page type, not a strip-engine change. Medium-large feature.
 3. **Compass Toggle** — option to hide the north arrow on pages where it's clutter
 4. **Mile Label Density** — choose mile-tick spacing (every 1 / 2 / 5 miles) per map
 5. **Revoke-safe share tweaks** — expose skipped-projects header, validate backup file version

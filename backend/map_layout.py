@@ -143,7 +143,8 @@ def page_items(route, page, settings, markers):
 
     items = []
     if toggles.get("mile_markers", True):
-        step = 1 if span <= 20 else (2 if span <= 45 else 5)
+        step_setting = str(settings.get("mile_step", "auto"))
+        step = int(step_setting) if step_setting in ("1", "2", "5") else (1 if span <= 20 else (2 if span <= 45 else 5))
         m = math.ceil(lo)
         while m <= math.floor(hi):
             if lo - 0.01 <= m <= hi + 0.01:
@@ -316,6 +317,7 @@ def build_page(route, page, settings, markers):
     path = None
     if settings.get("view_mode") == "true":
         path = page_path(route, page, settings.get("smoothing", 40))
+    bearing = _page_bearing(route, page) if settings.get("toggles", {}).get("compass", True) else None
     return {**page, "items": items, "crowded": crowded, "footnotes": footnotes,
             "elevation": elevation, "caption": caption, "glyph_lines": glyph_lines,
-            "path": path, "bearing": _page_bearing(route, page)}
+            "path": path, "bearing": bearing}

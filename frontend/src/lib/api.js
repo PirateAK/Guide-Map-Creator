@@ -24,3 +24,8 @@ export const importProjects = (payload) => axios.post(`${API}/projects/import`, 
 export const fetchPlaces = (routeId, group, radiusFt) =>
   axios.post(`${API}/routes/${routeId}/places`, { group, radius_ft: radiusFt }).then((r) => r.data);
 export const duplicateProject = (id) => axios.post(`${API}/projects/${id}/duplicate`).then((r) => r.data);
+export const buildArea = (payload) => axios.post(`${API}/areas/build`, payload).then((r) => r.data);
+export const getArea = (id) => axios.get(`${API}/areas/${id}`).then((r) => r.data);
+export const locateArea = (id, query) => axios.post(`${API}/areas/${id}/locate`, { query }).then((r) => r.data);
+export const exportAreaPdf = (payload) =>
+  axios.post(`${API}/export/area-pdf`, payload, { responseType: "blob" }).then((r) => r.data);

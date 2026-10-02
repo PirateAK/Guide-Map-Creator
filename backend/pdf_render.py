@@ -11,10 +11,13 @@ PAGE_SIZES = {"letter": (8.5, 11.0), "book": (6.0, 9.0), "tabloid": (11.0, 17.0)
 ASSET_GLYPH = {"hospital": "H", "airport": "A", "park": "P"}
 
 
-def render_pdf(route, settings, markers):
+def render_pdf(route, settings, markers, attachments=None):
     buf = io.BytesIO()
     with PdfPages(buf) as pdf:
         _emit_project(pdf, route, settings, markers)
+        for att in attachments or []:
+            from area_render import emit_area_page
+            emit_area_page(pdf, att["area"], settings, att.get("markers", []))
     buf.seek(0)
     return buf.read()
 
@@ -36,7 +39,8 @@ def _emit_project(pdf, route, settings, markers):
 
 
 def render_book(title, jobs):
-    """jobs: [{'name', 'route', 'settings', 'markers'}] -> combined guide-book PDF."""
+    """jobs: [{'name', 'route'|'area', 'settings', 'markers', 'attachments'?}] -> combined guide-book PDF."""
+    from area_render import emit_area_page
     buf = io.BytesIO()
     with PdfPages(buf) as pdf:
         s0 = jobs[0]["settings"]
@@ -46,7 +50,12 @@ def render_book(title, jobs):
         pdf.savefig(fig)
         plt.close(fig)
         for job in jobs:
+            if "area" in job:
+                emit_area_page(pdf, job["area"], job["settings"], job["markers"])
+                continue
             _emit_project(pdf, job["route"], job["settings"], job["markers"])
+            for att in job.get("attachments") or []:
+                emit_area_page(pdf, att["area"], job["settings"], att.get("markers", []))
     buf.seek(0)
     return buf.read()
 
@@ -66,8 +75,12 @@ def _render_book_cover(title, jobs, figsize):
     fig.text(0.5, 0.61, "CONTENTS", fontsize=8 * sc, color="#64748B", ha="center")
     y = 0.56
     for i, job in enumerate(jobs[:14], 1):
-        r = job["route"]
-        line = f"{i}.  {job['name']}  \u2014  {r['road_name']}, {r.get('region', '')}  ({r['total_miles']:.1f} mi)"
+        if "area" in job:
+            a = job["area"]
+            line = f"{i}.  {job['name']}  \u2014  {a['title']}, {a.get('region', '')}  (area map)"
+        else:
+            r = job["route"]
+            line = f"{i}.  {job['name']}  \u2014  {r['road_name']}, {r.get('region', '')}  ({r['total_miles']:.1f} mi)"
         fig.text(0.5, y, line, fontsize=9.5 * sc, color="#334155", ha="center")
         y -= 0.035
     _now = datetime.now(timezone.utc)

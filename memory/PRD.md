@@ -81,6 +81,8 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
 - ✅ DONE (Jun 2026): Grade Threshold (configurable steep %, input under Elevation toggle); Project Duplicate (clone button per project row); Places "Check all / Uncheck all" batch buttons; Place Notes Import (OSM opening hours + phone → marker footnote)
 - P1 (queued, user approved): Grade Threshold setting (configurable steep %); Project Duplicate (clone saved project)
+- ✅ DONE (Jun 2026): Compass Toggle (north arrow on/off per map); Mile Label Density (Auto / 1 / 2 / 5 mi tick spacing)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
+- P2 (user idea, needs scoping): Area Detail Inset — 2D top-down inset pages: downtown all-streets blowup with selectable radius, and park mode (trails + facilities from OSM). New page type, medium-large.
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass
 - GitHub push to PirateAK/Guide-Map-Creator (user-initiated via platform)

@@ -23,6 +23,8 @@ const ICONS = [
   ["shop", ShoppingBag],
 ];
 
+export { ICONS };
+
 const MARKER_COLORS = ["#D97706", "#DC2626", "#2563EB", "#059669", "#7C3AED", "#DB2777", "#0D9488", "#475569"];
 
 export const MarkerEditor = ({ open, initial, onSave, onDelete, onClose }) => {
