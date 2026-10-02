@@ -1,0 +1,24 @@
+{
+  "summary": "Iteration-3 feature testing (theme presets, elevation profile, marker notes/footnotes, batch guide-book export) + two quick regressions. Backend: 6/6 pytest cases pass (test_iteration3.py). /pages returns per-page 'elevation' with {points:[{t,ft}], min_ft, max_ft} and 'footnotes' populated when markers carry notes; marker label is suffixed with a Unicode superscript (verified 'Salmon Lodge\u00b9'). settings.toggles.elevation=false correctly returns elevation:null on every page. /export/pdf with theme='high_contrast' and 'muted' both return valid PDFs with cover+2 pages=3. /export/batch for 2 saved projects (same demo route) returns a 7-page PDF (1 book cover + 2*(cover+2 map pages)) and bad project_ids return 404 with a detail message. Frontend: 10/10 flows pass \u2014 demo build renders elevation-band-1 and elevation-band-2 with 'ELEVATION \u2022 0 \u2013 285 ft' label; toggling toggle-elevation hides/shows both bands; theme-select Muted swaps route line stroke from #36454F to #57534E (and classic restores it); clicking route line opens marker editor with the new marker-note-input textarea; saving a marker with a note renders footnotes-1 'NOTES' box in the SVG and appends a Unicode superscript to the on-map label ('Salmon Lodge\u00b9'); REGRESSION: static SVG elements are wrapped in a <g style='pointer-events:none'> so clicks over existing stream diamonds and asset circles fall through to route-clickline-1 and open the marker editor; marker drag still works (249.8px delta); Export PDF button still downloads a 59.9 KB PDF; batch export flow saves 2 projects via project-name-input + project-save-btn, both project-select-<id> checkboxes work, book-title-input is honored (filename 'my_test_book.pdf'), and batch-export-btn downloads a 78.9 KB combined guide-book PDF with success toast 'Guide book downloaded \u2022 2 projects combined'. Test projects cleaned up afterwards.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration3.py",
+    "/app/test_reports/pytest/iter3_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "pdf_render._render_book_cover uses strftime('%B %-d, %Y') which is GNU/Linux-specific; harmless on current container but will crash on Windows/BSD. Low priority \u2014 same pattern already exists in _render_cover.",
+    "server.export_batch skips projects whose route is missing but still returns 200 as long as >=1 job remains; the X-Skipped-Projects header surfaces the names. CORS exposed_headers is not set, so the browser JS can't read that header. Minor UX nit \u2014 users won't see which projects were skipped from the browser side.",
+    "map_layout.page_elevation widens the mile window by \u00b10.5 so points slightly outside the page can clamp to t=0/1; this is intentional (smooth line at page edges) and the clamping is correct, but the elevation 'min_ft/max_ft' may include those off-page extremes. Not a bug \u2014 by design.",
+    "Footnote cap is 6 per page (both in SVG and PDF); markers 7+ with notes get superscript numbers that have no corresponding entry in the NOTES box. Low priority \u2014 current demo scenarios won't hit this."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration3.py"],
+  "success_rate": {"backend": "100% (6/6)", "frontend": "100% (10/10)"},
+  "test_credentials": "N/A (no auth)",
+  "seed_data_creation": "Backend test creates & deletes 2 TEST_batch projects; frontend test creates & deletes 2 TEST_fe_batch projects \u2014 both suites clean up on finally.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run pytest with env: REACT_APP_BACKEND_URL=$(grep REACT_APP_BACKEND_URL /app/frontend/.env | cut -d= -f2) pytest backend/tests/ -n 0. Three suites now exist: test_backend_api.py (iter1), test_iteration2.py (iter2), test_iteration3.py (iter3). Demo route 'Tongass Highway / Ketchikan Creek' is Mongo-cached and now includes an 'elevations' array (0\u2013285 ft over 31.3 mi), so Open-Meteo isn't hit during normal test runs. Frontend: 'Saved Projects' accordion is collapsed by default; expand via page.get_by_text('Saved Projects').click() before project-name-input is in the DOM. The pointer-events:none wrapper around static <g> is critical \u2014 stream diamond click test depends on it (fill #0284C7).",
+  "rca of the issue": "No issues found."
+}

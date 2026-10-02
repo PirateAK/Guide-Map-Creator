@@ -37,6 +37,14 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Road candidate picker: build returns {candidates} when ≥2 sizable disconnected chains match; dialog lets user pick; rebuild with chain_index
 - GitHub push: user-initiated via Emergent "Save to GitHub" (OAuth, no PAT) — instructions relayed to user
 
+## Iteration 3 (Jun 2026 — tested 6/6 backend, 10/10 frontend)
+- Batch export: select saved projects via checkboxes → combined guide-book PDF with book cover + contents list (POST /api/export/batch)
+- Theme presets: classic / high_contrast / muted (THEMES in map_layout.py + mapTheme.js), applied to SVG preview and PDF
+- Marker notes: note field per marker → unicode superscript on label + numbered NOTES footnote box per page (cap 6/page)
+- Elevation profile band under route line (Open-Meteo elevation API, cached in Mongo, ~90 sample points, ft), toggleable (toggles.elevation)
+- Fix: static SVG elements wrapped in pointer-events:none group so route-line clicks always reach the click target; markers remain interactive on top
+- Known nits (low priority): X-Skipped-Projects header not CORS-exposed; >6 footnotes per page overflow not shown; strftime %-d is Linux-only
+
 ## Backlog / Future (P1/P2)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass
