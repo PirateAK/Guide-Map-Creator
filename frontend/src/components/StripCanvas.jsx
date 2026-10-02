@@ -13,7 +13,7 @@ function dims(settings) {
 
 const FS = (pt) => pt * 1.39;
 
-function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMarkerClick, onMarkerDrag }) {
+function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMarkerClick, onMarkerDrag, readOnly }) {
   const svgRef = useRef(null);
   const dragRef = useRef(null);
   const [drag, setDrag] = useState(null);
@@ -169,7 +169,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       return;
     }
     if (it.kind === "marker") {
-      const c = C.marker;
+      const c = it.color || C.marker;
       const offline = it.mode === "offline";
       const off = Math.min(it.offset_miles || 0.3, 1.5);
       const uPt = offline ? sgn * (0.025 + off * 0.03) : 0;
@@ -180,8 +180,8 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
         <g
           key={`${key}-g`}
           data-testid={`svg-marker-${it.marker_id}`}
-          className={dragging ? "cursor-grabbing" : "cursor-grab"}
-          onPointerDown={(e) => startMarkerDrag(e, it.marker_id)}
+          className={readOnly ? "" : dragging ? "cursor-grabbing" : "cursor-grab"}
+          onPointerDown={readOnly ? undefined : (e) => startMarkerDrag(e, it.marker_id)}
         >
           <circle cx={px} cy={py} r={(dragging ? 9 : 7.5) * sc} fill={c} stroke="white" strokeWidth={1.6 * sc} />
           <text x={px} y={py} fontSize={FSc(5.8)} fontWeight="700" fill="white" textAnchor="middle" dy="0.35em" style={{ pointerEvents: "none" }}>
@@ -195,7 +195,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
         </g>
       );
       els.push(
-        <text key={key} x={lx} y={ly} fontSize={FSc(6.6)} fontWeight="700" fill={C.marker_label} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+        <text key={key} x={lx} y={ly} fontSize={FSc(6.6)} fontWeight="700" fill={it.color || C.marker_label} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );
@@ -203,9 +203,11 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   });
 
   const note = (settings.legend_note || "").trim().slice(0, 90);
+  const legLines = [...(page.glyph_lines || []).map((l) => [l, false]), ...(note ? [[note, true]] : [])];
   const legX = W * 0.045;
   const legBase = landscape ? H * 0.145 : H * 0.115;
-  const legH = legBase + (note ? (landscape ? 0.028 : 0.022) * H : 0);
+  const legRowH = (landscape ? 0.024 : 0.02) * H;
+  const legH = legBase + legRowH * legLines.length;
   const legY = H - H * 0.045 - legH;
   const legW = landscape ? W * 0.26 : W * 0.42;
 
@@ -235,9 +237,9 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
           height={landscape ? 34 : y1 - y0}
           fill="#ffffff"
           fillOpacity={0.01}
-          className="cursor-crosshair"
+          className={readOnly ? "" : "cursor-crosshair"}
           data-testid={`route-clickline-${page.page_num}`}
-          onClick={handleClick}
+          onClick={readOnly ? undefined : handleClick}
         />
         <g style={{ pointerEvents: "none" }}>{els}</g>
         {markerEls}
@@ -318,12 +320,53 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
               </g>
             );
           })}
-          {note && (
-            <text data-testid="legend-note" x={legX + 12} y={legY + legH - 12} fontSize={FSc(5.2)} fill="#64748B" fontStyle="italic">
-              {note}
+          {legLines.map(([txt, italic], i) => (
+            <text
+              key={`legline-${i}`}
+              data-testid={italic ? "legend-note" : `legend-glyph-line-${i}`}
+              x={legX + 12}
+              y={legY + legH - 10 - (legLines.length - 1 - i) * legRowH}
+              fontSize={FSc(5.2)}
+              fill="#64748B"
+              fontStyle={italic ? "italic" : "normal"}
+            >
+              {txt}
             </text>
-          )}
+          ))}
         </g>
+        {page.bearing != null && (() => {
+          const bp = landscape ? page.bearing : page.bearing - 90;
+          const rad = (bp * Math.PI) / 180;
+          const cx = W * 0.955;
+          const cy = H * 0.115;
+          const half = 17 * sc;
+          const dx = half * Math.cos(rad);
+          const dy = -half * Math.sin(rad);
+          const tipX = cx + dx;
+          const tipY = cy + dy;
+          const headA = rad + Math.PI * 0.86;
+          const headB = rad - Math.PI * 0.86;
+          const hl = 6 * sc;
+          return (
+            <g data-testid={`compass-${page.page_num}`}>
+              <circle cx={cx} cy={cy} r={26 * sc} fill="white" stroke="#CBD5E1" strokeWidth={1 * sc} />
+              <line x1={cx - dx} y1={cy - dy} x2={tipX} y2={tipY} stroke="#334155" strokeWidth={1.4 * sc} />
+              <polygon
+                points={`${tipX},${tipY} ${tipX + hl * Math.cos(headA)},${tipY - hl * Math.sin(headA)} ${tipX + hl * Math.cos(headB)},${tipY - hl * Math.sin(headB)}`}
+                fill="#334155"
+              />
+              <text x={cx + (half + 10 * sc) * Math.cos(rad)} y={cy - (half + 10 * sc) * Math.sin(rad)} fontSize={FSc(6.5)} fontWeight="700" fill="#334155" textAnchor="middle" dy="0.35em">
+                N
+              </text>
+            </g>
+          );
+        })()}
+
+        {page.caption && (
+          <text data-testid={`page-caption-${page.page_num}`} x={W / 2} y={H - H * 0.028} fontSize={FSc(7.2)} fill="#334155" fontStyle="italic" textAnchor="middle">
+            {page.caption}
+          </text>
+        )}
         {page.crowded && (
           <text x={W / 2} y={H - 8} fontSize={FSc(6.5)} fill="#B45309" fontStyle="italic" textAnchor="middle">
             Dense page — consider increasing the page count for readability.
@@ -334,22 +377,35 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
   );
 }
 
-export const StripCanvas = ({ pagesData, settings, onRouteClick, onMarkerClick, onMarkerDrag }) => {
+export const StripCanvas = ({ pagesData, settings, onRouteClick, onMarkerClick, onMarkerDrag, onPageNoteChange, readOnly = false }) => {
   if (!pagesData) return null;
+  const noop = () => {};
   return (
     <div className="space-y-6" data-testid="strip-canvas">
       {pagesData.pages.map((page) => (
-        <PageSvg
-          key={page.page_num}
-          page={page}
-          settings={settings}
-          roadName={pagesData.road_name}
-          region={pagesData.region}
-          nPages={pagesData.pages.length}
-          onRouteClick={onRouteClick}
-          onMarkerClick={onMarkerClick}
-          onMarkerDrag={onMarkerDrag}
-        />
+        <div key={page.page_num} className="space-y-1.5">
+          <PageSvg
+            page={page}
+            settings={settings}
+            roadName={pagesData.road_name}
+            region={pagesData.region}
+            nPages={pagesData.pages.length}
+            onRouteClick={onRouteClick || noop}
+            onMarkerClick={onMarkerClick || noop}
+            onMarkerDrag={onMarkerDrag || noop}
+            readOnly={readOnly}
+          />
+          {!readOnly && onPageNoteChange && (
+            <input
+              data-testid={`page-note-input-${page.page_num}`}
+              className="mx-auto block w-full max-w-xl rounded-md border border-dashed border-slate-300 bg-transparent px-3 py-1.5 text-center text-xs italic text-slate-600 placeholder:text-slate-400 focus:border-blue-400 focus:outline-none"
+              placeholder={`Add a caption for page ${page.page_num} — driving tip, warning…`}
+              maxLength={160}
+              value={(settings.page_notes || {})[String(page.page_num)] || ""}
+              onChange={(e) => onPageNoteChange(page.page_num, e.target.value)}
+            />
+          )}
+        </div>
       ))}
     </div>
   );

@@ -49,6 +49,33 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Legend note / credit line: settings.legend_note prints italic inside each page's legend box (PDF + SVG); input in Document & Output
 - Steepest-grade callouts: page_elevation computes sustained ≥5% grades, top 3 per page with 0.08-t min separation; rendered as "▲/▼ N% grade" amber callouts with dashed leader above the elevation band; ELEVATION caption moved top-right; band raised (u −0.175..−0.255) to clear legend box
 
+## Iteration 5 (Jun 2026) — Desktop .exe packaging
+- db_conn.py: USE_LOCAL_DB=1 switches Mongo → localstore.py (SQLite shim implementing the pymongo subset used: find_one/replace_one/insert_one/update_one/delete_one/find.sort.limit); cloud behavior unchanged (defaults to MONGO_URL)
+- desktop.py: single-port entry (API + static frontend build at 127.0.0.1:8001, auto-opens browser); frontend api.js falls back to relative URL when REACT_APP_BACKEND_URL unset (desktop build)
+- build_desktop.bat (repo root): yarn build + PyInstaller onefile → backend/dist/GuideMapCreator.exe; DESKTOP.md documents build/run; local data in %USERPROFILE%\guide_map_creator.db
+- Verified: cloud mode regression (pages OK) + local mode (projects CRUD, live geocode with SQLite cache). The .exe itself must be built on the user's Windows PC (PyInstaller is not cross-platform)
+
+## Iteration 6 (Jun 2026 — tested 7/7 backend, all frontend flows pass)
+- App icon: backend/icon.ico (PIL-generated map-pin), build_desktop.bat --icon, desktop.py sets Windows console title "Guide Map Creator"
+- Backup/restore: GET /api/projects/export (JSON incl. routes + share tokens), POST /api/projects/import (upsert by id); "Backup all" / "Restore from file" buttons in Saved Projects
+- Share links: POST /api/projects/{id}/share → idempotent token; GET /api/share/{token} → read-only payload; frontend route /share/:token (SharePage.jsx) renders read-only viewer (readOnly prop on StripCanvas disables click/drag); share button per project row copies link
+- Offline banner: navigator.onLine listeners show amber banner; network errors in build give a friendly toast
+- App wrapped in BrowserRouter (/ creator, /share/:token viewer); demo shared project token a3ec29f5cf8f kept as sample
+- Nits noted: /api/share scans projects linearly (fine at this scale); import doesn't validate version field
+
+## Iteration 7 (Jun 2026 — verified via curl + UI automation)
+- Share PDF: GET /api/share/{token}/pdf renders the project's PDF; "Download PDF" button on SharePage header; 404s once link revoked
+- Revoke share: DELETE /api/projects/{id}/share nulls the token; list_projects returns `shared` flag; Link2Off button appears on shared project rows; old links return 404
+- Marker list sorted by mile in ControlPanel (display-only sort)
+
+## Iteration 8 (Jun 2026 — verified via curl + PDF render + UI automation)
+- Marker colors: Marker.color field, 8-swatch picker in editor, color applied to circle/branch/label in SVG + PDF, color dot in marker list rows
+- Page notes: settings.page_notes {page_num: caption}; dashed caption input under each preview page; italic caption rendered bottom-center of page in SVG + PDF (160-char cap via build_page "caption")
+
+## Iteration 9 (Jun 2026 — verified via curl + PDF render + UI automation)
+- Marker legend: build_page emits glyph_lines ("L = Lodging · F = Food …") from marker icons + asset subtypes actually on the page; rendered as extra rows inside the legend box (PDF _draw_legend extra_lines + SVG legLines), box auto-grows
+- North arrow: build_page computes per-page chord bearing from the stored polyline ("bearing"); compass circle with N arrow top-right of each page in PDF (_draw_compass, aspect-corrected Ellipse) and SVG; portrait rotates −90°; approximate by design (schematic map)
+
 ## Backlog / Future (P1/P2)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass

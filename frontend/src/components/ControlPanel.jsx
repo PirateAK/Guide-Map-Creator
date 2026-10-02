@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion";
 import { Separator } from "./ui/separator";
 import { Checkbox } from "./ui/checkbox";
-import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen } from "lucide-react";
+import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download } from "lucide-react";
 import { ICON_LABELS } from "../lib/mapTheme";
 
 const TOGGLE_DEFS = [
@@ -31,7 +31,7 @@ export const ControlPanel = ({
   onBuild, onLoadDemo, onAddByAddress, onAddByMile,
   markers, onEditMarker, onDeleteMarker,
   projects, onSaveProject, onLoadProject, onDeleteProject, savingProject,
-  onBatchExport, batchExporting,
+  onBatchExport, batchExporting, onShareProject, onExportProjects, onImportProjects, onRevokeShare,
 }) => {
   const [address, setAddress] = useState("");
   const [mileVal, setMileVal] = useState("");
@@ -205,11 +205,14 @@ export const ControlPanel = ({
                   </div>
                   {markers.length > 0 && (
                     <div className="space-y-1.5">
-                      {markers.map((m) => (
+                      {[...markers].sort((a, b) => a.mile - b.mile).map((m) => (
                         <div key={m.id} className="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-1.5 text-sm" data-testid={`marker-row-${m.id}`}>
-                          <button className="text-left flex-1 hover:text-blue-700" data-testid={`marker-edit-${m.id}`} onClick={() => onEditMarker(m.id)}>
-                            <span className="font-medium text-slate-800">{m.label || ICON_LABELS[m.icon]}</span>
-                            <span className="ml-2 text-xs text-slate-500">mi {Math.abs(m.mile).toFixed(1)}{m.mile < 0 ? " (back)" : ""} · {m.mode === "offline" ? "off-line" : "on-line"}</span>
+                          <button className="text-left flex-1 hover:text-blue-700 flex items-center gap-2" data-testid={`marker-edit-${m.id}`} onClick={() => onEditMarker(m.id)}>
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: m.color || "#D97706" }} />
+                            <span>
+                              <span className="font-medium text-slate-800">{m.label || ICON_LABELS[m.icon]}</span>
+                              <span className="ml-2 text-xs text-slate-500">mi {Math.abs(m.mile).toFixed(1)}{m.mile < 0 ? " (back)" : ""} · {m.mode === "offline" ? "off-line" : "on-line"}</span>
+                            </span>
                           </button>
                           <button className="text-slate-400 hover:text-red-600" data-testid={`marker-delete-${m.id}`} onClick={() => onDeleteMarker(m.id)}>
                             <Trash2 size={14} />
@@ -249,11 +252,43 @@ export const ControlPanel = ({
                     <span className="font-medium text-slate-800">{p.name}</span>
                     <span className="text-xs text-slate-500">{p.markers.length} markers</span>
                   </button>
+                  <button className="text-slate-400 hover:text-blue-600 mr-1.5" title="Copy share link" data-testid={`project-share-${p.id}`} onClick={() => onShareProject(p)}>
+                    <Link2 size={14} />
+                  </button>
+                  {p.shared && (
+                    <button className="text-blue-500 hover:text-red-600 mr-1.5" title="Revoke share link" data-testid={`project-revoke-${p.id}`} onClick={() => onRevokeShare(p)}>
+                      <Link2Off size={14} />
+                    </button>
+                  )}
                   <button className="text-slate-400 hover:text-red-600" data-testid={`project-delete-${p.id}`} onClick={() => onDeleteProject(p.id)}>
                     <Trash2 size={14} />
                   </button>
                 </div>
               ))}
+              <div className="flex gap-2">
+                {projects.length > 0 && (
+                  <Button variant="outline" size="sm" className="flex-1 text-xs" data-testid="export-projects-btn" onClick={onExportProjects}>
+                    <Download size={13} className="mr-1" /> Backup all
+                  </Button>
+                )}
+                <Button
+                  variant="outline" size="sm" className="flex-1 text-xs" data-testid="import-projects-btn"
+                  onClick={() => document.getElementById("import-projects-file").click()}
+                >
+                  <Upload size={13} className="mr-1" /> Restore from file
+                </Button>
+                <input
+                  id="import-projects-file"
+                  data-testid="import-projects-file"
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files?.[0]) onImportProjects(e.target.files[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </div>
               {projects.length > 1 && (
                 <div className="space-y-2 rounded-md border border-dashed border-slate-300 p-2.5">
                   <p className="text-xs font-semibold text-slate-600 flex items-center gap-1.5"><BookOpen size={13} /> Combined guide book</p>

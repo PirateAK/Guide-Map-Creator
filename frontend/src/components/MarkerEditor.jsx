@@ -19,6 +19,8 @@ const ICONS = [
   ["fuel", Fuel],
 ];
 
+const MARKER_COLORS = ["#D97706", "#DC2626", "#2563EB", "#059669", "#7C3AED", "#DB2777", "#0D9488", "#475569"];
+
 export const MarkerEditor = ({ open, initial, onSave, onDelete, onClose }) => {
   const [form, setForm] = useState(null);
   useEffect(() => {
@@ -32,6 +34,7 @@ export const MarkerEditor = ({ open, initial, onSave, onDelete, onClose }) => {
         side: initial.side || "above",
         offset_miles: initial.offset_miles ?? 0.3,
         note: initial.note || "",
+        color: initial.color || "",
       });
     }
   }, [open, initial]);
@@ -105,6 +108,24 @@ export const MarkerEditor = ({ open, initial, onSave, onDelete, onClose }) => {
                   Below
                 </button>
               </div>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Marker color</Label>
+            <div className="flex items-center gap-2">
+              {MARKER_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  data-testid={`marker-color-${c.replace("#", "")}`}
+                  onClick={() => setForm({ ...form, color: c })}
+                  className={`h-6 w-6 rounded-full border-2 transition-transform ${
+                    (form.color || MARKER_COLORS[0]) === c ? "border-slate-900 scale-110" : "border-transparent hover:scale-105"
+                  }`}
+                  style={{ backgroundColor: c }}
+                  aria-label={`color ${c}`}
+                />
+              ))}
             </div>
           </div>
           <div className="space-y-1.5">

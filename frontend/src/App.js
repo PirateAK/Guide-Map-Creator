@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useState } from "react";
 import "@/App.css";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 import { Button } from "./components/ui/button";
-import { Download, Loader2, Printer, Route as RouteIcon, TriangleAlert } from "lucide-react";
+import { Download, Loader2, Printer, Route as RouteIcon, TriangleAlert, WifiOff } from "lucide-react";
 import { ControlPanel } from "./components/ControlPanel";
 import { StripCanvas } from "./components/StripCanvas";
 import { MarkerEditor } from "./components/MarkerEditor";
 import { CandidatePicker } from "./components/CandidatePicker";
+import SharePage from "./pages/SharePage";
 import * as api from "./lib/api";
 
 const DEMO = { region: "Ketchikan, Alaska", road_name: "Tongass Highway", start_landmark: "Ketchikan Creek", end_landmark: "" };
@@ -18,11 +20,23 @@ const DEFAULT_SETTINGS = {
   include_cover: true,
   theme: "classic",
   legend_note: "",
+  page_notes: {},
   toggles: { mile_markers: true, speed_limits: true, intersections: true, major_only: true, streams: true, assets: true, elevation: true },
 };
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/share/:token" element={<SharePage />} />
+        <Route path="/*" element={<MapCreator />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+function MapCreator() {
   const [form, setForm] = useState({ region: "", road_name: "", start_landmark: "", end_landmark: "" });
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [route, setRoute] = useState(null);
@@ -36,6 +50,18 @@ export default function App() {
   const [savingProject, setSavingProject] = useState(false);
   const [batchExporting, setBatchExporting] = useState(false);
   const [candidates, setCandidates] = useState(null);
+  const [online, setOnline] = useState(navigator.onLine);
+
+  useEffect(() => {
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => {
+      window.removeEventListener("online", up);
+      window.removeEventListener("offline", down);
+    };
+  }, []);
 
   useEffect(() => {
     document.title = "Linear Guide Map Creator";
@@ -73,7 +99,11 @@ export default function App() {
       (r.warnings || []).forEach((w) => toast.warning("Data note", { description: w, duration: 7000 }));
       toast.success(`${r.road_name} built`, { description: `${r.total_miles} miles · mile 0 at ${r.zero_label}` });
     } catch (e) {
-      toast.error("Could not build route", { description: e.response?.data?.detail || e.message, duration: 9000 });
+      if (!e.response) {
+        toast.error("Network problem", { description: "Couldn't reach the map engine — check your internet connection and try again.", duration: 8000 });
+      } else {
+        toast.error("Could not build route", { description: e.response?.data?.detail || e.message, duration: 9000 });
+      }
     } finally {
       setBuilding(false);
     }
@@ -226,6 +256,58 @@ export default function App() {
     }
   };
 
+  const onShareProject = async (p) => {
+    try {
+      const { token } = await api.shareProject(p.id);
+      const link = `${window.location.origin}/share/${token}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        toast.success("Share link copied", { description: link, duration: 8000 });
+      } catch {
+        toast.info("Share link ready", { description: link, duration: 15000 });
+      }
+      setProjects(await api.listProjects());
+    } catch (e) {
+      toast.error("Could not create share link", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const onRevokeShare = async (p) => {
+    try {
+      await api.revokeShare(p.id);
+      setProjects(await api.listProjects());
+      toast.success("Share link revoked", { description: `Old links to "${p.name}" no longer work.` });
+    } catch (e) {
+      toast.error("Could not revoke link", { description: e.response?.data?.detail || e.message });
+    }
+  };
+
+  const onExportProjects = async () => {
+    try {
+      const blob = await api.exportProjects();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "guide_map_projects.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Backup downloaded", { description: "guide_map_projects.json — restore it on any PC" });
+    } catch (e) {
+      toast.error("Backup failed", { description: e.message });
+    }
+  };
+
+  const onImportProjects = async (file) => {
+    try {
+      const payload = JSON.parse(await file.text());
+      const res = await api.importProjects(payload);
+      setProjects(await api.listProjects());
+      toast.success("Projects restored", { description: `${res.imported} project${res.imported > 1 ? "s" : ""} imported` });
+    } catch (e) {
+      toast.error("Restore failed", { description: e.response?.data?.detail || "That file doesn't look like a Guide Map backup.", duration: 8000 });
+    }
+  };
+
   const onDeleteProject = async (id) => {
     await api.deleteProject(id);
     setProjects(projects.filter((p) => p.id !== id));
@@ -271,6 +353,13 @@ export default function App() {
         </div>
       </header>
 
+      <div className="flex flex-1 min-h-0 flex-col">
+        {!online && (
+          <div className="flex items-center justify-center gap-2 bg-amber-50 border-b border-amber-200 px-4 py-2 text-sm text-amber-800" data-testid="offline-banner">
+            <WifiOff size={15} />
+            You're offline — building new maps, geocoding and elevation need internet. Already-built previews and saved projects still display fine.
+          </div>
+        )}
       <div className="flex flex-1 min-h-0">
         <aside className="w-full lg:w-[420px] xl:w-[440px] shrink-0 border-r border-slate-200 overflow-hidden">
           <ControlPanel
@@ -283,6 +372,8 @@ export default function App() {
             projects={projects} onSaveProject={onSaveProject} onLoadProject={onLoadProject}
             onDeleteProject={onDeleteProject} savingProject={savingProject}
             onBatchExport={onBatchExport} batchExporting={batchExporting}
+            onShareProject={onShareProject} onExportProjects={onExportProjects} onImportProjects={onImportProjects}
+            onRevokeShare={onRevokeShare}
           />
         </aside>
 
@@ -306,8 +397,18 @@ export default function App() {
               <p className="text-sm">Geocoding, querying OpenStreetMap & stitching the road… (can take up to a minute for new areas)</p>
             </div>
           )}
-          <StripCanvas pagesData={pagesData} settings={settings} onRouteClick={onRouteClick} onMarkerClick={onEditMarker} onMarkerDrag={onMarkerDrag} />
+          <StripCanvas
+            pagesData={pagesData}
+            settings={settings}
+            onRouteClick={onRouteClick}
+            onMarkerClick={onEditMarker}
+            onMarkerDrag={onMarkerDrag}
+            onPageNoteChange={(pageNum, text) =>
+              setSettings((s) => ({ ...s, page_notes: { ...(s.page_notes || {}), [String(pageNum)]: text } }))
+            }
+          />
         </main>
+      </div>
       </div>
 
       <CandidatePicker

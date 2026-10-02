@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import uuid
@@ -12,7 +13,6 @@ load_dotenv(ROOT_DIR / '.env')
 
 from fastapi import FastAPI, APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
-from pymongo import MongoClient
 from starlette.middleware.cors import CORSMiddleware
 
 from geometry import cumulative_miles, project_point
@@ -20,9 +20,9 @@ from map_layout import build_page, compute_pages
 from overpass_client import geocode
 from pdf_render import render_book, render_pdf
 from route_builder import BuildError, build_route
+from db_conn import get_client_db
 
-client = MongoClient(os.environ['MONGO_URL'])
-db = client[os.environ['DB_NAME']]
+client, db = get_client_db()
 
 app = FastAPI(title="Linear Guide Map Creator")
 api = APIRouter(prefix="/api")
@@ -48,6 +48,7 @@ class Settings(BaseModel):
     include_cover: bool = True
     theme: str = "classic"
     legend_note: str = ""
+    page_notes: dict = {}
     toggles: Toggles = Toggles()
 
 
@@ -68,6 +69,7 @@ class Marker(BaseModel):
     side: str = "above"
     offset_miles: float = 0.0
     note: str = ""
+    color: str = ""
 
 
 class GeocodeRequest(BaseModel):
@@ -216,6 +218,102 @@ def export_batch(req: BatchExportRequest):
     return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
 
 
+@api.get("/projects/export")
+def export_projects():
+    projects = []
+    routes = {}
+    for d in db.projects.find():
+        pid = d["_id"]
+        projects.append({"id": pid, "name": d["name"], "route_id": d["route_id"],
+                         "params": d.get("params", {}), "settings": d.get("settings", {}),
+                         "markers": d.get("markers", []), "updated_at": d.get("updated_at"),
+                         "share_token": d.get("share_token")})
+        r = db.routes.find_one({"_id": d["route_id"]})
+        if r:
+            routes[d["route_id"]] = {k: v for k, v in r.items() if k != "_id"}
+    payload = {"version": 1, "app": "guide-map-creator", "projects": projects, "routes": routes}
+    return Response(content=json.dumps(payload), media_type="application/json",
+                    headers={"Content-Disposition": 'attachment; filename="guide_map_projects.json"'})
+
+
+class ImportPayload(BaseModel):
+    version: int = 1
+    projects: List[dict] = []
+    routes: dict = {}
+
+
+@api.post("/projects/import")
+def import_projects(payload: ImportPayload):
+    for rid, r in payload.routes.items():
+        db.routes.replace_one({"_id": rid}, {"_id": rid, **{k: v for k, v in r.items() if k != "_id"}}, upsert=True)
+    count = 0
+    for p in payload.projects:
+        if not p.get("name") or not p.get("route_id"):
+            continue
+        pid = p.get("id") or str(uuid.uuid4())
+        doc = {"_id": pid, "name": p["name"], "route_id": p["route_id"],
+               "params": p.get("params", {}), "settings": p.get("settings", {}),
+               "markers": p.get("markers", []),
+               "updated_at": p.get("updated_at") or datetime.now(timezone.utc).isoformat()}
+        if p.get("share_token"):
+            doc["share_token"] = p["share_token"]
+        db.projects.replace_one({"_id": pid}, doc, upsert=True)
+        count += 1
+    if count == 0:
+        raise HTTPException(status_code=422, detail="No valid projects found in that file.")
+    return {"imported": count, "routes": len(payload.routes)}
+
+
+@api.post("/projects/{pid}/share")
+def share_project(pid: str):
+    p = db.projects.find_one({"_id": pid})
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    token = p.get("share_token") or uuid.uuid4().hex[:12]
+    db.projects.update_one({"_id": pid}, {"$set": {"share_token": token}})
+    return {"token": token}
+
+
+@api.delete("/projects/{pid}/share")
+def revoke_share(pid: str):
+    p = db.projects.find_one({"_id": pid})
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    db.projects.update_one({"_id": pid}, {"$set": {"share_token": None}})
+    return {"ok": True}
+
+
+@api.get("/share/{token}/pdf")
+def shared_pdf(token: str):
+    p = next((d for d in db.projects.find() if d.get("share_token") == token), None)
+    if not p:
+        raise HTTPException(status_code=404, detail="Share link not found or revoked.")
+    doc = db.routes.find_one({"_id": p["route_id"]})
+    if not doc:
+        raise HTTPException(status_code=404, detail="The map data behind this link is no longer available.")
+    settings = Settings(**(p.get("settings") or {})).model_dump()
+    pdf_bytes = render_pdf(doc, settings, p.get("markers", []))
+    fname = doc["road_name"].replace(" ", "_").lower() + "_guide_map.pdf"
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+@api.get("/share/{token}")
+def get_shared(token: str):
+    p = next((d for d in db.projects.find() if d.get("share_token") == token), None)
+    if not p:
+        raise HTTPException(status_code=404, detail="Share link not found or revoked.")
+    doc = db.routes.find_one({"_id": p["route_id"]})
+    if not doc:
+        raise HTTPException(status_code=404, detail="The map data behind this link is no longer available.")
+    settings = Settings(**(p.get("settings") or {})).model_dump()
+    pages = compute_pages(doc, settings["max_pages"])
+    out = [build_page(doc, page, settings, p.get("markers", [])) for page in pages]
+    return {"name": p["name"], "settings": settings, "road_name": doc["road_name"],
+            "region": doc["region"], "zero_label": doc["zero_label"],
+            "total_miles": doc["total_miles"], "pages": out}
+
+
 @api.post("/projects")
 def save_project(req: ProjectSave):
     pid = str(uuid.uuid4())
@@ -243,7 +341,8 @@ def list_projects():
     for d in db.projects.find().sort("updated_at", -1).limit(50):
         out.append({"id": d["_id"], "name": d["name"], "route_id": d["route_id"],
                     "params": d.get("params", {}), "settings": d.get("settings", {}),
-                    "markers": d.get("markers", []), "updated_at": d.get("updated_at")})
+                    "markers": d.get("markers", []), "updated_at": d.get("updated_at"),
+                    "shared": bool(d.get("share_token"))})
     return out
 
 

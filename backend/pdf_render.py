@@ -70,7 +70,8 @@ def _render_book_cover(title, jobs, figsize):
         line = f"{i}.  {job['name']}  \u2014  {r['road_name']}, {r.get('region', '')}  ({r['total_miles']:.1f} mi)"
         fig.text(0.5, y, line, fontsize=9.5 * sc, color="#334155", ha="center")
         y -= 0.035
-    date_str = datetime.now(timezone.utc).strftime("%B %-d, %Y")
+    _now = datetime.now(timezone.utc)
+    date_str = f"{_now.strftime('%B')} {_now.day}, {_now.year}"
     fig.text(0.5, 0.08, f"Generated {date_str}  \u2022  Map data \u00a9 OpenStreetMap contributors",
              fontsize=7.5 * sc, color="#94A3B8", ha="center")
     return fig
@@ -111,7 +112,8 @@ def _render_cover(route, figsize, n_pages, C=COLORS):
 
     stats = f"{route['total_miles']:.1f} miles  \u2022  {n_pages} map page{'s' if n_pages != 1 else ''}  \u2022  Mile 0 at {route.get('zero_label', 'Start')}"
     fig.text(0.5, 0.36, stats, fontsize=pt(10), color="#334155", ha="center")
-    date_str = datetime.now(timezone.utc).strftime("%B %-d, %Y")
+    _now = datetime.now(timezone.utc)
+    date_str = f"{_now.strftime('%B')} {_now.day}, {_now.year}"
     fig.text(0.5, 0.08, f"Generated {date_str}  \u2022  Map data \u00a9 OpenStreetMap contributors",
              fontsize=pt(7.5), color="#94A3B8", ha="center")
     return fig
@@ -223,7 +225,7 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
             draw_perp(t, u_pt + sgn * 0.012, u_lab * 0.9, c, lw=0.5 * sc)
             ax.text(lx, ly, it["label"], fontsize=pt(6.2), color=c, ha=ha, va=va)
         elif kind == "marker":
-            c = C["marker"]
+            c = it.get("color") or C["marker"]
             offline = it.get("mode") == "offline"
             off = min(it.get("offset_miles", 0) or 0.3, 1.5)
             u_pt = sgn * (0.025 + off * 0.03) if offline else 0
@@ -234,17 +236,42 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
             ax.text(px, py, ICON_GLYPH.get(it.get("icon"), "\u2605"), fontsize=pt(5.8), color="white",
                     ha="center", va="center", fontweight="bold", zorder=6)
             draw_perp(t, u_pt + sgn * 0.014, u_lab * 0.9, c, lw=0.5 * sc)
-            ax.text(lx, ly, it["label"], fontsize=pt(6.6), color=C["marker_label"], fontweight="bold", ha=ha, va=va)
+            ax.text(lx, ly, it["label"], fontsize=pt(6.6),
+                    color=it.get("color") or C["marker_label"], fontweight="bold", ha=ha, va=va)
 
-    _draw_legend(fig, ax, landscape, sc, C, settings.get("legend_note", ""))
+    _draw_legend(fig, ax, landscape, sc, C, settings.get("legend_note", ""), built.get("glyph_lines"))
+    if built.get("bearing") is not None:
+        _draw_compass(ax, built["bearing"], landscape, sc, w, h)
     if built.get("elevation"):
         _draw_elevation(ax, built["elevation"], xy, sc)
     if built.get("footnotes"):
         _draw_footnotes(ax, built["footnotes"], landscape, sc, C)
+    if built.get("caption"):
+        fig.text(0.5, 0.034, built["caption"], fontsize=pt(7.2), color="#334155",
+                 ha="center", style="italic")
     if crowded:
         fig.text(0.5, 0.015, "Dense page \u2014 consider increasing the page count for readability.",
                  fontsize=pt(6.5), color="#B45309", ha="center", style="italic")
     return fig
+
+
+def _draw_compass(ax, bearing, landscape, sc, w, h):
+    import math
+    bp = bearing if landscape else bearing - 90  # paper angle of north, CCW from +x (y-up)
+    rad = math.radians(bp)
+    cx, cy = 0.955, 0.875
+    half = 0.17  # inches
+    dx, dy = half * math.cos(rad) / w, half * math.sin(rad) / h
+    from matplotlib.patches import Ellipse
+    r_in = 0.26
+    ax.add_patch(Ellipse((cx, cy), 2 * r_in / w, 2 * r_in / h, facecolor="white",
+                         edgecolor="#CBD5E1", lw=0.8 * sc, zorder=8))
+    ax.annotate("", xy=(cx + dx, cy + dy), xytext=(cx - dx, cy - dy),
+                arrowprops=dict(arrowstyle="-|>", color="#334155", lw=1.1 * sc,
+                                mutation_scale=9 * sc), zorder=9)
+    nx, ny = cx + (half + 0.1) * math.cos(rad) / w, cy + (half + 0.1) * math.sin(rad) / h
+    ax.text(nx, ny, "N", fontsize=6.5 * sc, fontweight="bold", color="#334155",
+            ha="center", va="center", zorder=9)
 
 
 def _draw_elevation(ax, elevation, xy, sc):
@@ -291,8 +318,11 @@ def _draw_footnotes(ax, footnotes, landscape, sc, C):
                 color="#334155", zorder=9)
 
 
-def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS, note=""):
+def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS, note="", extra_lines=None):
     note = (note or "").strip()[:90]
+    lines = [(l, False) for l in (extra_lines or [])]
+    if note:
+        lines.append((note, True))
     def pt(x):
         return x * sc
 
@@ -306,8 +336,8 @@ def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS, note=""):
     ]
     x0, y0 = (0.045, 0.045) if landscape else (0.045, 0.035)
     bw, bh = (0.26, 0.145) if landscape else (0.42, 0.115)
-    if note:
-        bh += 0.028 if landscape else 0.022
+    row_h = 0.024 if landscape else 0.02
+    bh += row_h * len(lines)
     ax.add_patch(plt.Rectangle((x0, y0), bw, bh, facecolor="white", edgecolor="#CBD5E1",
                                lw=0.8 * sc, zorder=8))
     ax.text(x0 + 0.012, y0 + bh - 0.022, "LEGEND", fontsize=pt(6.5), fontweight="bold",
@@ -318,6 +348,7 @@ def _draw_legend(fig, ax, landscape, sc=1.0, C=COLORS, note=""):
         ey = y0 + bh - 0.047 - row * 0.032
         ax.add_patch(plt.Rectangle((ex, ey - 0.005), 0.014, 0.011, facecolor=c, zorder=9))
         ax.text(ex + 0.021, ey, label, fontsize=pt(5.4), color="#334155", va="center", zorder=9)
-    if note:
-        ax.text(x0 + 0.012, y0 + 0.014, note, fontsize=pt(5.2), color="#64748B",
-                style="italic", zorder=9)
+    for i, (txt, italic) in enumerate(lines):
+        y = y0 + 0.014 + (len(lines) - 1 - i) * row_h
+        ax.text(x0 + 0.012, y, txt, fontsize=pt(5.2), color="#64748B",
+                style="italic" if italic else "normal", zorder=9)
