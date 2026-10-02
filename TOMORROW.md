@@ -1,9 +1,12 @@
-# 📦 Ideas Box — for tomorrow
+# 📦 Ideas Box
 
-## ✅ CONFIRMED QUEUE (user approved, build in this order)
+## ✅ Shipped (Jun 2026)
+1. **True Road View** — line style switch (schematic / true road shape) in SVG preview + PDF
+2. **Shape Smoothing** — 0–100 slider, raw GPS trace → gentle curves
+5. **Places Along Route** — OSM POI finder with corridor slider, category chips, checkbox placement
 
-1. **⭐ True Road View** — a view-mode switch: "Schematic" (current straight subway line) vs "True Shape" (actual road geometry with curves/bends). Needs: render real lat/lon polyline (scaled + rotated to fit the strip), keep markers/labels anchored to real positions, apply to both SVG preview and PDF export.
-2. **Shape Smoothing** — slider to smooth the true-shape line from raw GPS trace to gentle curves (simplification/smoothing level).
+## CONFIRMED QUEUE (user approved, build in this order)
+
 3. **Grade Threshold** — let the creator set what % grade counts as "steep" (currently fixed at 5%)
 4. **Project Duplicate** — clone a saved project as a starting point for a variant map
 

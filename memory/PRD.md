@@ -77,7 +77,9 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - North arrow: build_page computes per-page chord bearing from the stored polyline ("bearing"); compass circle with N arrow top-right of each page in PDF (_draw_compass, aspect-corrected Ellipse) and SVG; portrait rotates −90°; approximate by design (schematic map)
 
 ## Backlog / Future (P1/P2)
-- P0 (next session, user-requested Jun 2026): True Road Shape view mode — toggle between schematic straight-line and actual road geometry (curves/bends) in both SVG preview and PDF export
+- ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
+- ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
+- P1 (queued, user approved): Grade Threshold setting (configurable steep %); Project Duplicate (clone saved project)
 - P1: ambiguous road candidate picker UI; speed-limit demo coverage (demo road lacks OSM maxspeed)
 - P2: accounts + libraries, payments, multi-road routing, custom icon uploads, theming, object storage for PDFs, self-hosted Overpass
 - GitHub push to PirateAK/Guide-Map-Creator (user-initiated via platform)

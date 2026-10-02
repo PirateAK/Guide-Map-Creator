@@ -169,6 +169,7 @@ function MapCreator() {
               color: "",
             }]
       );
+      toast.success(`${p.name} added`, { description: `Marker placed at mile ${Math.abs(p.mile).toFixed(1)} (${p.side} the line)` });
     } else {
       setMarkers((prev) => prev.filter((m) => m.id !== id));
     }
