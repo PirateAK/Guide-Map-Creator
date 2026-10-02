@@ -98,10 +98,18 @@ def find_places(route_doc, group, radius_ft):
     if len(pl) < 2:
         return []
     radius_m = max(50, min(2500, int(radius_ft * 0.3048)))
-    around = _around_clause(pl, radius_m)
-    clauses = "".join(f"{sel}{around};" for _, sel, _, _, _ in defs)
-    q = f"[out:json][timeout:60];({clauses});out center;"
-    data = overpass_query(q)
+    radius_deg = radius_m / 111320.0
+    from region_cache import pois_response
+    bs = min(p["lat"] for p in pl) - radius_deg
+    bn = max(p["lat"] for p in pl) + radius_deg
+    bw = min(p["lon"] for p in pl) - radius_deg * 2
+    be = max(p["lon"] for p in pl) + radius_deg * 2
+    data = pois_response(bs, bw, bn, be)
+    if data is None:
+        around = _around_clause(pl, radius_m)
+        clauses = "".join(f"{sel}{around};" for _, sel, _, _, _ in defs)
+        q = f"[out:json][timeout:60];({clauses});out center;"
+        data = overpass_query(q)
 
     radius_mi = radius_m / 1609.34
     min_m, max_m = route_doc["min_mile"], route_doc["max_mile"]
@@ -158,10 +166,13 @@ def find_places_in_area(area_doc, group):
     s, w = t["lat0"], t["lon0"]
     n = s + (t["width_m"] * aspect) / 111320.0
     e = w + t["width_m"] / (t["k"] * 111320.0)
-    bb = f"({s:.4f},{w:.4f},{n:.4f},{e:.4f})"
-    clauses = "".join(f"{sel}{bb};" for _, sel, _, _, _ in defs)
-    q = f"[out:json][timeout:60];({clauses});out center;"
-    data = overpass_query(q)
+    from region_cache import pois_response
+    data = pois_response(s, w, n, e)
+    if data is None:
+        bb = f"({s:.4f},{w:.4f},{n:.4f},{e:.4f})"
+        clauses = "".join(f"{sel}{bb};" for _, sel, _, _, _ in defs)
+        q = f"[out:json][timeout:60];({clauses});out center;"
+        data = overpass_query(q)
     places, seen = [], []
     for el in data.get("elements", []):
         tags = el.get("tags") or {}

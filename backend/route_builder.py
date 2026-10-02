@@ -47,12 +47,22 @@ def _expand_bbox(bb, buf=0.35):
 def fetch_road_ways(road_name, bbox):
     name_rx = _distinctive_regex(road_name)
     ref_rx = _ref_regex(road_name)
-    bb = f"({bbox[0]:.4f},{bbox[1]:.4f},{bbox[2]:.4f},{bbox[3]:.4f})"
-    clauses = f'way["highway"]["name"~"{name_rx}",i]{bb};'
-    if ref_rx:
-        clauses += f'way["highway"]["ref"~"{ref_rx}",i]{bb};'
-    q = f"[out:json][timeout:60];({clauses});out body geom;"
-    data = overpass_query(q)
+    from region_cache import highway_response
+    cached = highway_response(bbox[0], bbox[1], bbox[2], bbox[3])
+    if cached is not None:
+        rxn = re.compile(name_rx, re.I)
+        rxr = re.compile(ref_rx, re.I) if ref_rx else None
+        data = {"elements": [el for el in cached["elements"]
+                             if rxn.search(el.get("tags", {}).get("name") or "")
+                             or (rxr and rxr.search(el.get("tags", {}).get("ref") or ""))]}
+        logger.info("Road search served from offline region cache")
+    else:
+        bb = f"({bbox[0]:.4f},{bbox[1]:.4f},{bbox[2]:.4f},{bbox[3]:.4f})"
+        clauses = f'way["highway"]["name"~"{name_rx}",i]{bb};'
+        if ref_rx:
+            clauses += f'way["highway"]["ref"~"{ref_rx}",i]{bb};'
+        q = f"[out:json][timeout:60];({clauses});out body geom;"
+        data = overpass_query(q)
     ways = []
     for el in data.get("elements", []):
         if el.get("type") == "way" and el.get("geometry"):
@@ -190,18 +200,23 @@ def fetch_elevations(pts, cum, zero_mile, min_mile, max_mile, n=90):
 
     idxs = [round(i * (len(pts) - 1) / (n - 1)) for i in range(min(n, len(pts)))]
     idxs = sorted(set(idxs))
-    lats = ",".join(f"{pts[i][0]:.5f}" for i in idxs)
-    lons = ",".join(f"{pts[i][1]:.5f}" for i in idxs)
-    key = hashlib.sha256(("elev:" + lats + lons).encode()).hexdigest()
-    hit = geocode_col.find_one({"_id": key})
-    if hit:
-        elev = _json.loads(hit["result"])
+    from region_cache import elevation_lookup
+    cached_m = elevation_lookup([pts[i] for i in idxs])
+    if cached_m is not None:
+        elev = cached_m
     else:
-        r = requests.get("https://api.open-meteo.com/v1/elevation",
-                         params={"latitude": lats, "longitude": lons}, timeout=20)
-        r.raise_for_status()
-        elev = r.json()["elevation"]
-        geocode_col.replace_one({"_id": key}, {"_id": key, "result": _json.dumps(elev)}, upsert=True)
+        lats = ",".join(f"{pts[i][0]:.5f}" for i in idxs)
+        lons = ",".join(f"{pts[i][1]:.5f}" for i in idxs)
+        key = hashlib.sha256(("elev:" + lats + lons).encode()).hexdigest()
+        hit = geocode_col.find_one({"_id": key})
+        if hit:
+            elev = _json.loads(hit["result"])
+        else:
+            r = requests.get("https://api.open-meteo.com/v1/elevation",
+                             params={"latitude": lats, "longitude": lons}, timeout=20)
+            r.raise_for_status()
+            elev = r.json()["elevation"]
+            geocode_col.replace_one({"_id": key}, {"_id": key, "result": _json.dumps(elev)}, upsert=True)
     out = []
     for k, i in enumerate(idxs):
         mile = round(cum[i] - zero_mile, 3)
@@ -211,8 +226,22 @@ def fetch_elevations(pts, cum, zero_mile, min_mile, max_mile, n=90):
 
 
 def extract_features(pts, cum, node_ids, spans, route_names, bbox):
-    bb = f"({bbox[0]:.4f},{bbox[1]:.4f},{bbox[2]:.4f},{bbox[3]:.4f})"
-    q = f"""[out:json][timeout:90];
+    from region_cache import features_response
+    data = features_response(bbox[0], bbox[1], bbox[2], bbox[3])
+    if data is not None:
+        want = []
+        for el in data["elements"]:
+            tags = el.get("tags") or {}
+            if "highway" in tags and tags.get("name"):
+                want.append(el)
+            elif "waterway" in tags and tags.get("waterway") in ("river", "stream", "canal"):
+                want.append(el)
+            elif tags.get("amenity") == "hospital" or "aeroway" in tags or tags.get("leisure") == "park":
+                want.append(el)
+        data = {"elements": want}
+    else:
+        bb = f"({bbox[0]:.4f},{bbox[1]:.4f},{bbox[2]:.4f},{bbox[3]:.4f})"
+        q = f"""[out:json][timeout:90];
 (
   way["highway"]["name"]{bb};
   way["waterway"~"river|stream|canal"]{bb};
@@ -224,7 +253,7 @@ def extract_features(pts, cum, node_ids, spans, route_names, bbox):
   node["leisure"="park"]["name"]{bb};
 );
 out body geom;"""
-    data = overpass_query(q)
+        data = overpass_query(q)
     node_mile = {}
     for i, nid in enumerate(node_ids):
         if nid is not None:
@@ -325,18 +354,24 @@ def build_route(region, road_name, start_landmark=None, end_landmark=None, chain
         from collections import Counter
         top_ref, cnt = Counter(refs).most_common(1)[0]
         if cnt >= max(2, 0.3 * len(ways)):
-            bb = f"({bbox[0]:.4f},{bbox[1]:.4f},{bbox[2]:.4f},{bbox[3]:.4f})"
-            q = f'[out:json][timeout:60];way["highway"]["ref"="{top_ref}"]{bb};out body geom;'
-            try:
-                extra = overpass_query(q)
-                known = {w["id"] for w in ways}
-                for el in extra.get("elements", []):
-                    if el.get("type") == "way" and el.get("geometry") and el["id"] not in known:
-                        ways.append({"id": el["id"], "nodes": el.get("nodes", []),
-                                     "pts": [(g["lat"], g["lon"]) for g in el["geometry"]],
-                                     "tags": el.get("tags", {})})
-            except RuntimeError:
-                pass
+            from region_cache import highway_response
+            cached = highway_response(bbox[0], bbox[1], bbox[2], bbox[3])
+            if cached is not None:
+                extra = {"elements": [el for el in cached["elements"]
+                                      if (el.get("tags", {}).get("ref") or "") == top_ref]}
+            else:
+                bb = f"({bbox[0]:.4f},{bbox[1]:.4f},{bbox[2]:.4f},{bbox[3]:.4f})"
+                q = f'[out:json][timeout:60];way["highway"]["ref"="{top_ref}"]{bb};out body geom;'
+                try:
+                    extra = overpass_query(q)
+                except RuntimeError:
+                    extra = {"elements": []}
+            known = {w["id"] for w in ways}
+            for el in extra.get("elements", []):
+                if el.get("type") == "way" and el.get("geometry") and el["id"] not in known:
+                    ways.append({"id": el["id"], "nodes": el.get("nodes", []),
+                                 "pts": [(g["lat"], g["lon"]) for g in el["geometry"]],
+                                 "tags": el.get("tags", {})})
 
     chains, chain_len = stitch_ways(ways)
     chains, gap_warnings = merge_chains(chains)

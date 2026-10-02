@@ -47,7 +47,7 @@ export default function SharePage() {
           </div>
           <div>
             <h1 className="font-heading text-base font-extrabold tracking-tight leading-none">
-              {data ? data.name : "Linear Guide Map"}
+              {data ? data.name : "Guide Map"}
             </h1>
             <p className="text-[11px] text-slate-500 leading-tight">
               {data ? (data.type === "area" ? `${data.road_name} · ${data.region} · area map` : `${data.road_name} · ${data.region} · ${data.total_miles} miles`) : "Shared map"}

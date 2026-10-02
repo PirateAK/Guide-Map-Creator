@@ -22,6 +22,7 @@ from pdf_render import render_book, render_pdf
 from places import find_places, find_places_in_area
 from area_builder import AreaError, build_area, locate_in_area
 from area_render import render_area_pdf
+import region_cache
 from route_builder import BuildError, build_route
 from db_conn import get_client_db
 
@@ -228,6 +229,47 @@ def pages_endpoint(req: PagesRequest):
         out.append(built)
     return {"pages": out, "crowded": crowded_any,
             "road_name": doc["road_name"], "region": doc["region"], "zero_label": doc["zero_label"]}
+
+
+class PreloadRequest(BaseModel):
+    place: str
+    radius_miles: float = 5
+
+
+@api.post("/regions/preload")
+def regions_preload(req: PreloadRequest):
+    radius = max(0.5, min(50.0, req.radius_miles))
+    g = geocode(f"{req.place}, USA") or geocode(req.place)
+    if not g:
+        raise HTTPException(status_code=422, detail=f"Could not find '{req.place}'. Try 'City, State'.")
+    rid = str(uuid.uuid4())
+    name = (g.get("display_name") or req.place).split(",")[0]
+    doc = region_cache.make_region_doc(rid, f"{name} ({radius:g} mi)", g["lat"], g["lon"], radius, req.place)
+    db.regions.replace_one({"_id": rid}, doc, upsert=True)
+    region_cache.start_preload(rid)
+    return {"id": rid, "name": doc["name"], "status": "loading"}
+
+
+@api.get("/regions")
+def regions_list():
+    out = []
+    for r in db.regions.find():
+        out.append({"id": r["_id"], "name": r["name"], "place": r.get("place", ""),
+                    "radius_miles": r["radius_miles"],
+                    "status": r.get("status"), "progress": r.get("progress", 0),
+                    "step": r.get("step", ""), "size_mb": round(r.get("size_bytes", 0) / 1048576, 1),
+                    "counts": r.get("counts", {}), "error": r.get("error", ""),
+                    "created_at": r.get("created_at")})
+    out.sort(key=lambda r: r["created_at"] or "", reverse=True)
+    return out
+
+
+@api.delete("/regions/{rid}")
+def regions_delete(rid: str):
+    if not db.regions.find_one({"_id": rid}):
+        raise HTTPException(status_code=404, detail="Region not found")
+    region_cache.delete_region(rid)
+    return {"ok": True}
 
 
 class AreaBuildRequest(BaseModel):

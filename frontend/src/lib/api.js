@@ -30,3 +30,7 @@ export const locateArea = (id, query) => axios.post(`${API}/areas/${id}/locate`,
 export const exportAreaPdf = (payload) =>
   axios.post(`${API}/export/area-pdf`, payload, { responseType: "blob" }).then((r) => r.data);
 export const areaPlaces = (id, group) => axios.post(`${API}/areas/${id}/places`, { group }).then((r) => r.data);
+export const preloadRegion = (place, radiusMiles) =>
+  axios.post(`${API}/regions/preload`, { place, radius_miles: radiusMiles }).then((r) => r.data);
+export const listRegions = () => axios.get(`${API}/regions`).then((r) => r.data);
+export const deleteRegion = (id) => axios.delete(`${API}/regions/${id}`).then((r) => r.data);
