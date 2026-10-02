@@ -2,6 +2,7 @@
 
 Suggested but not yet built, in rough priority order:
 
+0. **⭐ True Road Shape View (user request, top priority)** — a view-mode switch: "Schematic" (current straight subway line) vs "True Shape" (actual road geometry with curves/bends). Needs: render real lat/lon polyline (scaled + rotated to fit the strip), keep markers/labels anchored to real positions, apply to both SVG preview and PDF export. Consider a simplification slider (raw GPS trace vs smoothed curves).
 1. **Grade Threshold** — let the creator set what % grade counts as "steep" (currently fixed at 5%)
 2. **Project Duplicate** — clone a saved project as a starting point for a variant map
 3. **Compass Toggle** — option to hide the north arrow on pages where it's clutter
