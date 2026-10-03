@@ -5,12 +5,13 @@ import { Button } from "./ui/button";
 import { Slider } from "./ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Separator } from "./ui/separator";
-import { Loader2, Search, MapPin, Trash2, Save } from "lucide-react";
+import { Loader2, Search, MapPin, Trash2, Save, MapPinned } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "./ui/switch";
 import { Checkbox } from "./ui/checkbox";
-import { areaPlaces } from "../lib/api";
+import { areaPlaces, geocodePlace } from "../lib/api";
 import { ICON_LABELS, ICON_GLYPH } from "../lib/mapTheme";
+import { MapPickerDialog } from "./MapPickerDialog";
 
 const PLACE_GROUPS = [
   ["essentials", "Essentials"],
@@ -36,7 +37,23 @@ export const AreaPanel = ({
   const [addrBusy, setAddrBusy] = useState(false);
   const [placeGroups, setPlaceGroups] = useState({});
   const [placesLoading, setPlacesLoading] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerCenter, setPickerCenter] = useState(null);
+  const [pickerBusy, setPickerBusy] = useState(false);
   const isPark = areaForm.mode === "park";
+
+  const openPicker = async () => {
+    setPickerBusy(true);
+    try {
+      const g = await geocodePlace(areaForm.region, "USA");
+      setPickerCenter({ lat: g.lat, lon: g.lon });
+    } catch {
+      setPickerCenter(null);
+    } finally {
+      setPickerBusy(false);
+    }
+    setPickerOpen(true);
+  };
 
   const loadPlaces = async (group) => {
     if (placeGroups[group]) {
@@ -84,6 +101,22 @@ export const AreaPanel = ({
             placeholder={isPark ? "e.g. City Park" : "e.g. Creek Street"}
             value={areaForm.query} onChange={(e) => setAreaForm({ ...areaForm, query: e.target.value })} />
         </div>
+        {!isPark && (areaForm.center ? (
+          <div className="flex items-center justify-between rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5" data-testid="area-pin-badge">
+            <span className="text-xs text-emerald-700 font-medium"><MapPinned size={12} className="inline mr-1" /> Center pin set — name above is just the map title</span>
+            <div className="flex gap-2 shrink-0">
+              <button type="button" className="text-xs text-emerald-700 underline" data-testid="area-edit-pin-btn" onClick={openPicker}>edit</button>
+              <button type="button" className="text-xs text-slate-500 underline" data-testid="area-clear-pin-btn"
+                onClick={() => setAreaForm({ ...areaForm, center: null })}>clear</button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="outline" size="sm" className="w-full text-xs" data-testid="area-pick-on-map-btn"
+            disabled={!areaForm.region || pickerBusy} onClick={openPicker}>
+            {pickerBusy ? <Loader2 size={13} className="mr-1 animate-spin" /> : <MapPinned size={13} className="mr-1" />}
+            Don't know the area? Drop a center pin on a map
+          </Button>
+        ))}
         {!isPark && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
@@ -115,7 +148,7 @@ export const AreaPanel = ({
           </div>
         )}
         <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" data-testid="area-build-btn"
-          disabled={building || !areaForm.region || !areaForm.query} onClick={onBuild}>
+          disabled={building || !areaForm.region || (!areaForm.query && !(areaForm.center && !isPark))} onClick={onBuild}>
           {building ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
           {building ? "Building… (can take a minute)" : "Build Area Map"}
         </Button>
@@ -209,6 +242,16 @@ export const AreaPanel = ({
           </div>
         </>
       )}
+      <MapPickerDialog
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title="Drop the map's center pin"
+        hint={`Scroll and zoom around ${areaForm.region || "the region"}, then click to place the center of your area map. The radius slider sets how far it extends.`}
+        center={pickerCenter}
+        mode="single"
+        initial={{ center: areaForm.center || undefined }}
+        onSave={(pins) => setAreaForm({ ...areaForm, center: pins.center || null })}
+      />
     </div>
   );
 };

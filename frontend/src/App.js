@@ -51,7 +51,7 @@ export default function App() {
 }
 
 function MapCreator() {
-  const [form, setForm] = useState({ region: "", road_name: "", start_landmark: "", end_landmark: "" });
+  const [form, setForm] = useState({ region: "", road_name: "", start_landmark: "", end_landmark: "", start_point: null, end_point: null });
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [route, setRoute] = useState(null);
   const [markers, setMarkers] = useState([]);
@@ -66,7 +66,7 @@ function MapCreator() {
   const [candidates, setCandidates] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [mapType, setMapType] = useState("strip");
-  const [areaForm, setAreaForm] = useState({ region: "", mode: "downtown", query: "", radius_ft: 1320, include_buildings: false });
+  const [areaForm, setAreaForm] = useState({ region: "", mode: "downtown", query: "", radius_ft: 1320, include_buildings: false, center: null });
   const [areaData, setAreaData] = useState(null);
   const [areaMarkers, setAreaMarkers] = useState([]);
   const [areaBuilding, setAreaBuilding] = useState(false);

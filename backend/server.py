@@ -75,6 +75,8 @@ class BuildRequest(BaseModel):
     start_landmark: Optional[str] = None
     end_landmark: Optional[str] = None
     chain_index: Optional[int] = None
+    start_point: Optional[dict] = None
+    end_point: Optional[dict] = None
 
 
 class Marker(BaseModel):
@@ -132,7 +134,7 @@ def routes_build(req: BuildRequest):
         route = build_route(req.region.strip(), req.road_name.strip(),
                             (req.start_landmark or "").strip() or None,
                             (req.end_landmark or "").strip() or None,
-                            req.chain_index)
+                            req.chain_index, req.start_point, req.end_point)
     except BuildError as e:
         raise HTTPException(status_code=422, detail=e.message)
     except RuntimeError as e:
@@ -363,9 +365,10 @@ def demo_seed():
 class AreaBuildRequest(BaseModel):
     region: str
     mode: str = "downtown"
-    query: str
+    query: str = ""
     radius_ft: int = 1320
     include_buildings: bool = False
+    center: Optional[dict] = None
 
 
 class AreaMarker(BaseModel):
@@ -391,7 +394,7 @@ class LocateRequest(BaseModel):
 @api.post("/areas/build")
 def areas_build(req: AreaBuildRequest):
     try:
-        area = build_area(req.region.strip(), req.mode, req.query.strip(), req.radius_ft, req.include_buildings)
+        area = build_area(req.region.strip(), req.mode, req.query.strip(), req.radius_ft, req.include_buildings, req.center)
     except AreaError as e:
         raise HTTPException(status_code=422, detail=e.message)
     except RuntimeError as e:

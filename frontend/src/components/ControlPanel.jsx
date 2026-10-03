@@ -8,8 +8,10 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./
 import { Separator } from "./ui/separator";
 import { Checkbox } from "./ui/checkbox";
 import { Slider } from "./ui/slider";
-import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download, CopyPlus, Sparkles, ZoomIn, Plus } from "lucide-react";
+import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download, CopyPlus, Sparkles, ZoomIn, Plus, MapPinned } from "lucide-react";
 import { ICON_LABELS, THEME_COLOR_KEYS, COLORS } from "../lib/mapTheme";
+import { geocodePlace } from "../lib/api";
+import { MapPickerDialog } from "./MapPickerDialog";
 import { PlacesPanel } from "./PlacesPanel";
 
 const TOGGLE_DEFS = [
@@ -56,6 +58,22 @@ export const ControlPanel = ({
   const [zoomLabel, setZoomLabel] = useState("");
   const [zoomDir, setZoomDir] = useState("pos");
   const [seedingDemo, setSeedingDemo] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerCenter, setPickerCenter] = useState(null);
+  const [pickerBusy, setPickerBusy] = useState(false);
+
+  const openPicker = async () => {
+    setPickerBusy(true);
+    try {
+      const g = await geocodePlace(form.region, "USA");
+      setPickerCenter({ lat: g.lat, lon: g.lon });
+    } catch {
+      setPickerCenter(null);
+    } finally {
+      setPickerBusy(false);
+    }
+    setPickerOpen(true);
+  };
 
   const hasNeg = route && route.min_mile < -0.1;
   const zoomBoxes = settings.zoom_boxes || [];
@@ -96,6 +114,25 @@ export const ControlPanel = ({
               <Input id="end" data-testid="end-landmark-input" placeholder="Leave blank = full road" value={form.end_landmark} onChange={(e) => setForm({ ...form, end_landmark: e.target.value })} />
             </div>
           </div>
+          {form.start_point || form.end_point ? (
+            <div className="flex items-center justify-between rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5" data-testid="pins-set-badge">
+              <span className="text-xs text-emerald-700 font-medium">
+                <MapPinned size={12} className="inline mr-1" />
+                {form.start_point && form.end_point ? "Start & End pins set" : form.start_point ? "Start pin set" : "End pin set"} — landmark names above are optional labels
+              </span>
+              <div className="flex gap-2 shrink-0">
+                <button type="button" className="text-xs text-emerald-700 underline" data-testid="edit-pins-btn" onClick={openPicker}>edit</button>
+                <button type="button" className="text-xs text-slate-500 underline" data-testid="clear-pins-btn"
+                  onClick={() => setForm({ ...form, start_point: null, end_point: null })}>clear</button>
+              </div>
+            </div>
+          ) : (
+            <Button variant="outline" size="sm" className="w-full text-xs" data-testid="pick-on-map-btn"
+              disabled={!form.region || pickerBusy} onClick={openPicker}>
+              {pickerBusy ? <Loader2 size={13} className="mr-1 animate-spin" /> : <MapPinned size={13} className="mr-1" />}
+              Don't know the landmarks? Drop pins on a map
+            </Button>
+          )}
           <div className="flex gap-2">
             <Button className="flex-1 bg-blue-600 hover:bg-blue-700 text-white" data-testid="build-route-btn" disabled={building || !form.region || !form.road_name} onClick={onBuild}>
               {building ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
@@ -514,6 +551,16 @@ export const ControlPanel = ({
           </AccordionItem>
         </Accordion>
       </div>
+      <MapPickerDialog
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title="Drop your Start & End pins"
+        hint={`Scroll and zoom around ${form.region || "the region"}, then click the road to place pins. Mile 0 goes at the Start pin; leave End unset to map the whole road.`}
+        center={pickerCenter}
+        mode="startend"
+        initial={{ start: form.start_point || undefined, end: form.end_point || undefined }}
+        onSave={(pins) => setForm({ ...form, start_point: pins.start || null, end_point: pins.end || null })}
+      />
     </div>
   );
 };
