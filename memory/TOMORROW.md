@@ -1,5 +1,24 @@
 # Next Session Queue (Guide Map Creator)
 
+## P0 — Approved queue (user confirmed Jun 2026, build next session)
+1. **Custom QR Colors** — sponsor QR codes take brand colors with a scannability guard
+   (keep fill dark enough / contrast check; color picker in Add QR dialog; color stored on block;
+   applies in preview, PDF, and sponsor index via qr_png_bytes fill_color).
+2. **Sponsor Invoice Sheet** — APPROVED SPEC: "Download report" button on each row in QR scan stats →
+   one-page PDF: sponsor name, their QR, total scans, scans last 30/7 days, first/last scan dates,
+   space for pricing notes. (Needs scan timestamps: start logging per-scan timestamps on /api/s/{tid},
+   capped list, so 30/7-day windows work.)
+3. **.gmcguide Export/Import** — bundle book doc + referenced projects/routes/areas (+ images already
+   embedded in blocks) into one downloadable file; import recreates with fresh ids. Reuse region-pack
+   export/import patterns.
+4. **Creator Accounts + Publish Online** — USER CHOSE AUTH: **BOTH email+password (JWT) AND
+   Emergent-managed Google sign-in**. MUST call integration_expert for both before writing auth code.
+   v1 scope (proposed, user hasn't finalized — re-confirm "publish online" scope when they return):
+   sign in → "Publish online" on a book → public hosted guide page (cover, description, Read/Download
+   PDF) → QR/scan-tracking point at real hosted URLs; creator dashboard with view counts.
+   Payments/membership deferred (Part 4).
+
+
 ## P0 — Guide Book Builder tab (user spec, Jun 2026)
 A 4th tab "Guide Book" to author complete printable/digital guide books, not just maps.
 - Page type picker: **Front Cover / Page (text+images) / Map / Back Cover**

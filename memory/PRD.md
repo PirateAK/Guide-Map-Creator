@@ -143,6 +143,11 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - "Test Road Guide" book retains demo sponsor QRs (Joe's Diner tracked d646adfa, Creek Lodge, Kayak Tours) + sponsors page as feature demo.
 
 ## Backlog / Future (P1/P2)
+### Approved next-session queue (Jun 2026 — see TOMORROW.md for full specs/decisions)
+- P0: Custom QR colors (brand colors + scannability guard)
+- P0: Sponsor invoice sheet (per-sponsor one-page PDF report; needs scan timestamp logging)
+- P0: .gmcguide export/import bundles
+- P0: Creator accounts (BOTH JWT email+password AND Emergent Google sign-in — integration_expert required) + publish-online hosted guide pages (re-confirm scope with user first)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
 - ✅ DONE (Jun 2026): Grade Threshold (configurable steep %, input under Elevation toggle); Project Duplicate (clone button per project row); Places "Check all / Uncheck all" batch buttons; Place Notes Import (OSM opening hours + phone → marker footnote)
