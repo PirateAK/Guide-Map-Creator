@@ -193,22 +193,27 @@ def run_preload(rid):
             _update(rid, ckpt=ckpt)
 
         import requests  # noqa: F401
-        _update(rid, step="Elevation grid", progress=82)
-        hw = _dedup(_load(rid, "hw"))
-        samples = _sample_elevation_points(hw)
-        nb = math.ceil(len(samples) / 100) if samples else 0
-        for bi in range(ckpt["seq"].get("elev", 0), nb):
-            _check_control(rid)
-            batch = samples[bi * 100:(bi + 1) * 100]
-            vals = _fetch_elev_batch(rid, batch)
-            rows = [[round(batch[k][0], 5), round(batch[k][1], 5), vals[k]] for k in range(len(batch))]
-            size += _store_batch(rid, "elev", bi, rows)
-            ckpt = {"phase": 3, "unit": 0, "seq": {**ckpt["seq"], "elev": bi + 1}, "size": size}
-            _update(rid, ckpt=ckpt, size_bytes=size, progress=82 + int(16 * (bi + 1) / nb))
-            if bi + 1 < nb:
-                time.sleep(1.5)
+        want_elev = region.get("include_elevation", True)
+        hw = None
+        if want_elev:
+            _update(rid, step="Elevation grid", progress=82)
+            hw = _dedup(_load(rid, "hw"))
+            samples = _sample_elevation_points(hw)
+            nb = math.ceil(len(samples) / 100) if samples else 0
+            for bi in range(ckpt["seq"].get("elev", 0), nb):
                 _check_control(rid)
-        _elev_bin_cache.pop(rid, None)
+                batch = samples[bi * 100:(bi + 1) * 100]
+                vals = _fetch_elev_batch(rid, batch)
+                rows = [[round(batch[k][0], 5), round(batch[k][1], 5), vals[k]] for k in range(len(batch))]
+                size += _store_batch(rid, "elev", bi, rows)
+                ckpt = {"phase": 3, "unit": 0, "seq": {**ckpt["seq"], "elev": bi + 1}, "size": size}
+                _update(rid, ckpt=ckpt, size_bytes=size, progress=82 + int(16 * (bi + 1) / nb))
+                if bi + 1 < nb:
+                    time.sleep(1.5)
+                    _check_control(rid)
+            _elev_bin_cache.pop(rid, None)
+        if hw is None:
+            hw = _dedup(_load(rid, "hw"))
 
         counts = {"roads": len(hw),
                   "places": len(_dedup(_load(rid, "other"))),
@@ -270,10 +275,11 @@ def delete_region(rid):
     _clear_data(rid)
 
 
-def make_region_doc(rid, name, lat, lon, radius_miles, place=""):
+def make_region_doc(rid, name, lat, lon, radius_miles, place="", include_elevation=True):
     dlat = radius_miles / 69.0
     dlon = dlat / max(0.2, math.cos(math.radians(lat)))
     return {"_id": rid, "name": name, "place": place, "lat": lat, "lon": lon, "radius_miles": radius_miles,
+            "include_elevation": bool(include_elevation),
             "bbox": {"s": lat - dlat, "w": lon - dlon, "n": lat + dlat, "e": lon + dlon},
             "status": "loading", "progress": 0, "step": "Queued", "size_bytes": 0, "counts": {},
             "error": "", "created_at": datetime.now(timezone.utc).isoformat()}

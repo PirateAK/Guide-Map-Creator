@@ -106,6 +106,10 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Selection toolbar with position presets: Center horizontally / Center vertically / Center on page (measures rendered block height) / Full width, plus width slider + delete
 - data-testids: text-composer, composer-text-input, composer-save-btn, selection-toolbar, center-h-btn, center-v-btn, center-page-btn, full-width-btn
 
+## Iteration 13 (Jun 2026 — elevation opt-in, self-tested: unit test + screenshot)
+- Offline pre-load: "Include elevation grid" checkbox (default OFF — user request; elevation was the slow, rate-limited phase). Flag stored on region doc (include_elevation), respected by run_preload and Resume; ready card shows "no elevation" when skipped
+- POST /api/regions/preload accepts include_elevation (default false); make_region_doc signature extended
+
 ## Backlog / Future (P1/P2)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)

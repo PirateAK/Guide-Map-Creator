@@ -239,6 +239,7 @@ def pages_endpoint(req: PagesRequest):
 class PreloadRequest(BaseModel):
     place: str
     radius_miles: float = 5
+    include_elevation: bool = False
 
 
 @api.post("/regions/preload")
@@ -249,7 +250,8 @@ def regions_preload(req: PreloadRequest):
         raise HTTPException(status_code=422, detail=f"Could not find '{req.place}'. Try 'City, State'.")
     rid = str(uuid.uuid4())
     name = (g.get("display_name") or req.place).split(",")[0]
-    doc = region_cache.make_region_doc(rid, f"{name} ({radius:g} mi)", g["lat"], g["lon"], radius, req.place)
+    doc = region_cache.make_region_doc(rid, f"{name} ({radius:g} mi)", g["lat"], g["lon"], radius, req.place,
+                                       include_elevation=req.include_elevation)
     db.regions.replace_one({"_id": rid}, doc, upsert=True)
     region_cache.start_preload(rid)
     return {"id": rid, "name": doc["name"], "status": "loading"}
