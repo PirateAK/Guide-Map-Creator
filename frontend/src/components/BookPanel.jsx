@@ -4,8 +4,9 @@ import { Label } from "./ui/label";
 import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Separator } from "./ui/separator";
-import { BookOpen, Loader2, Plus, Trash2, Download, Printer, ArrowLeft, FileText, Map as MapIcon, BookCopy, QrCode } from "lucide-react";
+import { BookOpen, Loader2, Plus, Trash2, Download, Printer, ArrowLeft, FileText, Map as MapIcon, BookCopy, QrCode, Handshake, BarChart3 } from "lucide-react";
 import { qrPngUrl } from "../lib/api";
+import { TrackStatsDialog } from "./TrackStats";
 
 const SIZE_LABELS = { book: "Guide book 6 × 9", letter: "Letter 8.5 × 11" };
 
@@ -14,6 +15,7 @@ export const BookPanel = ({ bookState }) => {
   const [name, setName] = useState("");
   const [size, setSize] = useState("book");
   const [font, setFont] = useState("serif");
+  const [statsOpen, setStatsOpen] = useState(false);
 
   if (!book) {
     return (
@@ -63,6 +65,11 @@ export const BookPanel = ({ bookState }) => {
             </div>
           ))}
         </div>
+        <Button variant="outline" className="w-full border-slate-300 text-slate-700" data-testid="scan-stats-btn"
+          onClick={() => setStatsOpen(true)}>
+          <BarChart3 className="mr-2 h-4 w-4 text-blue-600" /> QR scan stats
+        </Button>
+        <TrackStatsDialog open={statsOpen} onClose={() => setStatsOpen(false)} />
       </div>
     );
   }
@@ -96,9 +103,9 @@ export const BookPanel = ({ bookState }) => {
         {book.pages.map((p, i) => (
           <div key={p.id} className={`flex items-center rounded-md border px-2.5 py-1.5 text-sm ${posTest(i) ? "border-blue-400 bg-blue-50" : "border-slate-200 hover:border-slate-300"}`} data-testid={`book-page-row-${i}`}>
             <button className="flex-1 text-left flex items-center gap-1.5 text-slate-700" data-testid={`book-goto-page-${i}`} onClick={() => goto(i)}>
-              {p.type === "map" ? <MapIcon size={13} className="text-emerald-600" /> : <FileText size={13} className="text-slate-400" />}
+              {p.type === "map" ? <MapIcon size={13} className="text-emerald-600" /> : p.type === "sponsors" ? <Handshake size={13} className="text-blue-600" /> : <FileText size={13} className="text-slate-400" />}
               Page {i + 1}
-              <span className="text-[10px] rounded-full bg-slate-100 px-1.5 text-slate-500">{p.type === "map" ? "map" : "text"}</span>
+              <span className="text-[10px] rounded-full bg-slate-100 px-1.5 text-slate-500">{p.type === "map" ? "map" : p.type === "sponsors" ? "sponsors" : "text"}</span>
             </button>
             <button className="text-slate-400 hover:text-red-600" data-testid={`book-page-delete-${i}`} onClick={() => deletePage(i)}>
               <Trash2 size={13} />
@@ -158,7 +165,12 @@ export const BookPanel = ({ bookState }) => {
           Export print-ready PDF
         </Button>
         <p className="text-[11px] text-slate-400">Print-ready pads interior pages so the back cover lands on the back — hand it straight to your local printer.</p>
+        <Button variant="outline" className="w-full border-slate-300 text-slate-700" data-testid="scan-stats-btn-open"
+          onClick={() => setStatsOpen(true)}>
+          <BarChart3 className="mr-2 h-4 w-4 text-blue-600" /> QR scan stats
+        </Button>
       </div>
+      <TrackStatsDialog open={statsOpen} onClose={() => setStatsOpen(false)} />
     </div>
   );
 };

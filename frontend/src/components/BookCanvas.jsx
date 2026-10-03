@@ -5,13 +5,14 @@ import { Input } from "./ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Slider } from "./ui/slider";
+import { toast } from "sonner";
 import {
   ChevronLeft, ChevronRight, ImagePlus, Trash2, BookOpen, FileText, Map as MapIcon, BookCopy,
-  Check, CornerRightDown, AlignCenterHorizontal, AlignCenterVertical, Crosshair, StretchHorizontal, Camera, QrCode,
+  Check, CornerRightDown, AlignCenterHorizontal, AlignCenterVertical, Crosshair, StretchHorizontal, Camera, QrCode, Handshake,
 } from "lucide-react";
 import { FONT_STACKS } from "../lib/mapTheme";
 import { CaptureLibrary } from "./CaptureLibrary";
-import { qrPngUrl } from "../lib/api";
+import { qrPngUrl, createTrackLink, updateTrackLink, scanUrl } from "../lib/api";
 
 const PAGE_IN = { letter: [8.5, 11], book: [6, 9] };
 const TEXT_PT = { title: 26, heading: 15, body: 9.5 };
@@ -25,6 +26,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
   const [draft, setDraft] = useState(DRAFT0);
   const [capOpen, setCapOpen] = useState(false);
   const [qrForm, setQrForm] = useState(null);
+  const [qrSaving, setQrSaving] = useState(false);
   const [sw, sh] = PAGE_IN[pageSize] || PAGE_IN.book;
 
   useEffect(() => {
@@ -196,15 +198,39 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
                 </div>
               </div>
             )}
+            <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer select-none rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2" data-testid="qr-track-toggle">
+              <input type="checkbox" className="accent-blue-600 mt-0.5" checked={!!qrForm?.tracked}
+                onChange={(e) => setQrForm((f) => ({ ...f, tracked: e.target.checked }))} />
+              <span>
+                <span className="font-semibold">Track scans</span> — routes scans through a counter first, so you can
+                show the sponsor exactly how many people scanned their code (see "QR scan stats" in the Guide Book panel).
+              </span>
+            </label>
             <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" data-testid="qr-block-save-btn"
-              disabled={!(qrForm?.url || "").trim()}
-              onClick={() => {
+              disabled={!(qrForm?.url || "").trim() || qrSaving}
+              onClick={async () => {
                 const url = qrForm.url.trim();
                 const caption = (qrForm.caption || "").trim();
+                let fields = { url, caption, target_url: null, track_id: null };
+                if (qrForm.tracked) {
+                  setQrSaving(true);
+                  try {
+                    const label = caption || url.replace(/^https?:\/\//, "").split("/")[0];
+                    let tid = qrForm.track_id;
+                    if (tid) await updateTrackLink(tid, { url, label });
+                    else tid = (await createTrackLink({ url, label })).id;
+                    fields = { url: scanUrl(tid), caption, target_url: url, track_id: tid };
+                  } catch (e) {
+                    toast.error("Could not create the tracking link", { description: e.response?.data?.detail || e.message });
+                    setQrSaving(false);
+                    return;
+                  }
+                  setQrSaving(false);
+                }
                 if (qrForm.id) {
-                  patch(qrForm.id, { url, caption });
+                  patch(qrForm.id, fields);
                 } else {
-                  const b = { id: newId(), kind: "qr", x: 0.37, y: 0.3, w: 0.22, url, caption };
+                  const b = { id: newId(), kind: "qr", x: 0.37, y: 0.3, w: 0.22, ...fields };
                   setBlocks((cur) => [...cur, b]);
                   setSel(b.id);
                 }
@@ -238,7 +264,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
           </div>
           {selBlock.kind === "qr" && (
             <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" data-testid="edit-qr-btn"
-              onClick={() => setQrForm({ id: sel, url: selBlock.url || "", caption: selBlock.caption || "" })}>
+              onClick={() => setQrForm({ id: sel, url: selBlock.target_url || selBlock.url || "", caption: selBlock.caption || "", tracked: !!selBlock.track_id, track_id: selBlock.track_id || null })}>
               Edit URL / caption
             </button>
           )}
@@ -366,7 +392,7 @@ export const BookCanvas = ({ bookState, projects }) => {
       {choosing && (
         <div className="rounded-md border border-slate-200 bg-white p-8 shadow-sm space-y-4" data-testid="page-type-chooser">
           <h3 className="text-center font-heading font-bold text-slate-800">What goes on page {book.pages.length + 1}?</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <button data-testid="choose-text-page" onClick={() => addPage("text")}
               className="rounded-lg border border-slate-300 p-5 text-center hover:border-blue-400 hover:bg-blue-50 transition-colors">
               <FileText size={26} className="mx-auto text-slate-500 mb-2" />
@@ -379,6 +405,12 @@ export const BookCanvas = ({ bookState, projects }) => {
               <p className="text-sm font-semibold text-slate-800">Map</p>
               <p className="text-[11px] text-slate-500">Insert one of your saved map projects</p>
             </button>
+            <button data-testid="choose-sponsors-page" onClick={() => addPage("sponsors")}
+              className="rounded-lg border border-slate-300 p-5 text-center hover:border-blue-400 hover:bg-blue-50 transition-colors">
+              <Handshake size={26} className="mx-auto text-blue-600 mb-2" />
+              <p className="text-sm font-semibold text-slate-800">Sponsor Index</p>
+              <p className="text-[11px] text-slate-500">Auto-collects every sponsor QR in the book</p>
+            </button>
             <button data-testid="choose-back-cover" onClick={() => addPage("back")}
               className="rounded-lg border border-slate-300 p-5 text-center hover:border-amber-400 hover:bg-amber-50 transition-colors">
               <BookCopy size={26} className="mx-auto text-amber-600 mb-2" />
@@ -389,13 +421,53 @@ export const BookCanvas = ({ bookState, projects }) => {
         </div>
       )}
 
-      {!choosing && curPage && curPage.type !== "map" && (() => {
+      {!choosing && curPage && curPage.type !== "map" && curPage.type !== "sponsors" && (() => {
         const qr = book.qr || {};
         const showQr = (qr.url || "").trim() &&
           ((cursor === "front" && qr.on_front) || (cursor === "back" && qr.on_back));
         return (
           <SheetEditor blocks={curPage.blocks || []} setBlocks={setBlocks} pageSize={book.page_size} font={book.font}
             qrOverlay={showQr ? { url: qr.url.trim(), corner: qr.corner || "br" } : null} />
+        );
+      })()}
+
+      {!choosing && curPage && curPage.type === "sponsors" && (() => {
+        const entries = [];
+        const scan = (blocks, label) => (blocks || []).forEach((b) => {
+          if (b.kind === "qr" && (b.url || "").trim()) {
+            entries.push({ url: b.url, caption: (b.caption || "").trim(), target: b.target_url || b.url, page: label });
+          }
+        });
+        scan(book.front_cover?.blocks, "Cover");
+        book.pages.forEach((p, i) => scan(p.blocks, `Page ${i + 1}`));
+        scan(book.back_cover?.blocks, "Back cover");
+        const hostOf = (u) => { try { return new URL(u).hostname; } catch { return u; } };
+        const [sw, sh] = PAGE_IN[book.page_size] || PAGE_IN.book;
+        return (
+          <div className="relative mx-auto bg-white shadow-md border border-slate-300 p-8"
+            style={{ width: "100%", maxWidth: 620, aspectRatio: `${sw} / ${sh}`, fontFamily: FONT_STACKS[book.font] || FONT_STACKS.serif }}
+            data-testid="sponsors-page-preview">
+            <h3 className="text-center text-xl font-bold text-slate-900">Our Sponsors</h3>
+            <p className="text-center text-[11px] text-slate-500 mt-1 mb-4">Scan a code to visit — they help keep this guide going.</p>
+            {entries.length === 0 && (
+              <p className="text-center text-xs text-slate-400 mt-10" data-testid="sponsors-empty-note">
+                No sponsor QR codes in this book yet — add some with "Add QR" on any text page or cover, and they'll list here automatically.
+              </p>
+            )}
+            <div className="space-y-2 overflow-hidden">
+              {entries.slice(0, 10).map((e, i) => (
+                <div key={i} className="flex items-center gap-3 border-b border-slate-100 pb-2" data-testid={`sponsor-entry-${i}`}>
+                  <img src={qrPngUrl(e.url)} alt="QR" className="h-12 w-12 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-800">{e.caption || hostOf(e.target)}</p>
+                    <p className="truncate text-[10px] text-slate-500">{hostOf(e.target)} · {e.page}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {entries.length > 10 && <p className="text-center text-[10px] text-slate-400 mt-2">+ {entries.length - 10} more in the printed index</p>}
+            <p className="absolute bottom-2 left-0 right-0 text-center text-[10px] text-blue-500">Auto-generated — updates itself as you add or remove sponsor QRs</p>
+          </div>
         );
       })()}
 

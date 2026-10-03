@@ -136,6 +136,12 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Book-level QR stamp (Full-Circle Part 1): per-book `qr` field {url, on_front, on_back, on_maps, corner}. BookPanel "QR code stamp" section with live preview (GET /api/qr.png?url=). Stamped post-render via qr_stamp.py (qrcode + pymupdf insert_image) on front cover / every map page / back cover; page indices tracked in render_book_pdf (print-mode blank not stamped). WYSIWYG corner overlay on cover sheets.
 - Sponsor QR blocks (user's monetization idea): "Add QR" button in page composer → dialog (URL + optional caption + live preview) → draggable/resizable block kind "qr" with rounded frame; caption centered below; "Edit URL / caption" in selection toolbar; renders in PDF via FancyBboxPatch frame + QR imshow in book_render._emit_blocks. Unlimited per page, each with own link.
 
+## Iteration 18 (Jun 2026 — CAPTURE NOTES + SCAN TRACKING + SPONSOR INDEX, self-tested: curl + PDF renders + UI automation)
+- Capture notes: PATCH /api/captures/{id} {name, caption}; CaptureLibrary has search box (filters name+caption) and pencil-edit (rename + caption inline).
+- Scan tracking: track_links collection; POST/GET/PUT/DELETE /api/track-links; GET /api/s/{tid} 302-redirects to target and increments scans (read-then-$set, localstore-safe). "Track scans" toggle in Add QR dialog → QR encodes /api/s/{tid}, block stores target_url + track_id. "QR scan stats" button (BookPanel, both views) opens TrackStats.jsx dialog: scan counts, last scan, copy link, delete. NOTE: tracking links point at the deployed backend URL — desktop .exe prints would need the cloud app deployed for counts to work.
+- Sponsor Index page: new book page type "sponsors" (4th chooser option, Handshake icon). Auto-collects every QR block (covers + pages) into "Our Sponsors" index: QR + caption/host + page ref; book_render._emit_sponsors (max 10 + overflow note). Live WYSIWYG preview in BookCanvas.
+- "Test Road Guide" book retains demo sponsor QRs (Joe's Diner tracked d646adfa, Creek Lodge, Kayak Tours) + sponsors page as feature demo.
+
 ## Backlog / Future (P1/P2)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)

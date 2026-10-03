@@ -13,6 +13,7 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 from fastapi import FastAPI, APIRouter, HTTPException, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.cors import CORSMiddleware
 
@@ -752,6 +753,8 @@ def export_book(bid: str, req: BookExportRequest):
                                   "markers": p.get("markers", [])})
                 else:
                     items.append({"kind": "missing"})
+        elif page.get("type") == "sponsors":
+            items.append({"kind": "sponsors"})
         else:
             items.append({"kind": "blocks", "blocks": page.get("blocks", [])})
     pdf_bytes = render_book_pdf(book, items, req.mode)
@@ -844,14 +847,77 @@ def list_captures():
     out = []
     for d in db.captures.find().sort("created_at", -1).limit(50):
         out.append({"id": d["_id"], "name": d.get("name", "Map view"), "data": d.get("data"),
+                    "caption": d.get("caption", ""),
                     "ar": d.get("ar", 0.67), "created_at": d.get("created_at")})
     return out
+
+
+class CaptureUpdate(BaseModel):
+    name: str = ""
+    caption: str = ""
+
+
+@api.patch("/captures/{cid}")
+def update_capture(cid: str, req: CaptureUpdate):
+    res = db.captures.update_one({"_id": cid}, {"$set": {"name": req.name.strip() or "Map view",
+                                                         "caption": req.caption.strip()}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Capture not found")
+    return {"ok": True}
 
 
 @api.delete("/captures/{cid}")
 def delete_capture(cid: str):
     db.captures.delete_one({"_id": cid})
     return {"ok": True}
+
+
+class TrackLinkSave(BaseModel):
+    url: str
+    label: str = ""
+
+
+@api.post("/track-links")
+def create_track_link(req: TrackLinkSave):
+    tid = str(uuid.uuid4())[:8]
+    doc = {"_id": tid, "url": req.url.strip(), "label": req.label.strip(),
+           "scans": 0, "last_scan": None, "created_at": datetime.now(timezone.utc).isoformat()}
+    db.track_links.insert_one(doc)
+    return {"id": tid, **{k: v for k, v in doc.items() if k != "_id"}}
+
+
+@api.put("/track-links/{tid}")
+def update_track_link(tid: str, req: TrackLinkSave):
+    res = db.track_links.update_one({"_id": tid}, {"$set": {"url": req.url.strip(), "label": req.label.strip()}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Tracking link not found")
+    return {"id": tid, "ok": True}
+
+
+@api.get("/track-links")
+def list_track_links():
+    out = []
+    for d in db.track_links.find().sort("created_at", -1).limit(200):
+        out.append({"id": d["_id"], "url": d.get("url"), "label": d.get("label", ""),
+                    "scans": d.get("scans", 0), "last_scan": d.get("last_scan"),
+                    "created_at": d.get("created_at")})
+    return out
+
+
+@api.delete("/track-links/{tid}")
+def delete_track_link(tid: str):
+    db.track_links.delete_one({"_id": tid})
+    return {"ok": True}
+
+
+@api.get("/s/{tid}")
+def scan_redirect(tid: str):
+    doc = db.track_links.find_one({"_id": tid})
+    if not doc:
+        raise HTTPException(status_code=404, detail="This link is no longer active")
+    db.track_links.update_one({"_id": tid}, {"$set": {"scans": doc.get("scans", 0) + 1,
+                                                      "last_scan": datetime.now(timezone.utc).isoformat()}})
+    return RedirectResponse(url=doc["url"], status_code=302)
 
 
 app.include_router(api)

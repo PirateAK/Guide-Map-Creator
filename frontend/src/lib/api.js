@@ -51,4 +51,10 @@ export const exportBook = (id, mode) =>
 export const captureView = (payload) => axios.post(`${API}/captures`, payload, { timeout: 90000 }).then((r) => r.data);
 export const listCaptures = () => axios.get(`${API}/captures`).then((r) => r.data);
 export const deleteCapture = (id) => axios.delete(`${API}/captures/${id}`).then((r) => r.data);
+export const updateCapture = (id, payload) => axios.patch(`${API}/captures/${id}`, payload).then((r) => r.data);
 export const qrPngUrl = (url) => `${API}/qr.png?url=${encodeURIComponent(url)}`;
+export const createTrackLink = (payload) => axios.post(`${API}/track-links`, payload).then((r) => r.data);
+export const updateTrackLink = (id, payload) => axios.put(`${API}/track-links/${id}`, payload).then((r) => r.data);
+export const listTrackLinks = () => axios.get(`${API}/track-links`).then((r) => r.data);
+export const deleteTrackLink = (id) => axios.delete(`${API}/track-links/${id}`).then((r) => r.data);
+export const scanUrl = (id) => `${API}/s/${id}`;
