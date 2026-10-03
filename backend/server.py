@@ -801,6 +801,51 @@ def delete_project(pid: str):
     return {"ok": True}
 
 
+class CaptureRequest(BaseModel):
+    center: Point
+    zoom: float
+    width: int = 1200
+    height: int = 800
+    pins: dict = {}
+
+
+@api.post("/captures")
+def create_capture(req: CaptureRequest):
+    from mapshot import render_mapshot
+    try:
+        data_url, w, h = render_mapshot(req.center.lat, req.center.lon, req.zoom, req.width, req.height, req.pins)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not capture the map view: {e}")
+    name = "Map view"
+    try:
+        r = revgeocode(req.center.lat, req.center.lon)
+        if r and r.get("region"):
+            name = r["region"]
+    except Exception:
+        pass
+    cid = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"_id": cid, "name": name, "data": data_url, "ar": round(h / w, 4),
+           "width": w, "height": h, "created_at": now}
+    db.captures.insert_one(doc)
+    return {"id": cid, **{k: v for k, v in doc.items() if k != "_id"}}
+
+
+@api.get("/captures")
+def list_captures():
+    out = []
+    for d in db.captures.find().sort("created_at", -1).limit(50):
+        out.append({"id": d["_id"], "name": d.get("name", "Map view"), "data": d.get("data"),
+                    "ar": d.get("ar", 0.67), "created_at": d.get("created_at")})
+    return out
+
+
+@api.delete("/captures/{cid}")
+def delete_capture(cid: str):
+    db.captures.delete_one({"_id": cid})
+    return {"ok": True}
+
+
 app.include_router(api)
 app.add_middleware(
     CORSMiddleware,

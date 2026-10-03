@@ -48,3 +48,6 @@ export const updateBook = (id, payload) => axios.put(`${API}/books/${id}`, paylo
 export const deleteBook = (id) => axios.delete(`${API}/books/${id}`).then((r) => r.data);
 export const exportBook = (id, mode) =>
   axios.post(`${API}/books/${id}/export`, { mode }, { responseType: "blob" }).then((r) => r.data);
+export const captureView = (payload) => axios.post(`${API}/captures`, payload, { timeout: 90000 }).then((r) => r.data);
+export const listCaptures = () => axios.get(`${API}/captures`).then((r) => r.data);
+export const deleteCapture = (id) => axios.delete(`${API}/captures/${id}`).then((r) => r.data);

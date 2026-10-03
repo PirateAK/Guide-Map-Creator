@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { toast } from "sonner";
 import { Button } from "./ui/button";
-import { Eraser, Loader2, Route as RouteIcon, Map as MapIcon } from "lucide-react";
+import { Camera, Eraser, Loader2, Route as RouteIcon, Map as MapIcon } from "lucide-react";
 import { pinIcon, PIN_COLORS } from "./MapPickerDialog";
+import * as api from "../lib/api";
 
 const CHIPS = [["center", "Center pin"], ["start", "Start pin"], ["end", "End pin"]];
+// survives tab switches (component unmount) for the session
+const mem = { center: null, zoom: null, pins: {} };
 
 export const ExplorerMap = ({ onUseArea, onSendToStrip }) => {
   const divRef = useRef(null);
@@ -21,6 +25,7 @@ export const ExplorerMap = ({ onUseArea, onSendToStrip }) => {
 
   const update = (key, pos) => {
     pinsRef.current = { ...pinsRef.current, [key]: pos };
+    mem.pins = pinsRef.current;
     setPins(pinsRef.current);
   };
 
@@ -44,18 +49,36 @@ export const ExplorerMap = ({ onUseArea, onSendToStrip }) => {
 
   useEffect(() => {
     if (!divRef.current) return undefined;
-    const map = L.map(divRef.current).setView([39.8283, -98.5795], 4);
+    const map = L.map(divRef.current).setView(mem.center || [39.8283, -98.5795], mem.zoom || 4);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "© OpenStreetMap contributors", maxZoom: 19,
     }).addTo(map);
     map.on("click", (e) => place(targetRef.current, e.latlng));
+    map.on("moveend", () => {
+      const c = map.getCenter();
+      mem.center = [c.lat, c.lng];
+      mem.zoom = map.getZoom();
+    });
     mapRef.current = map;
-    if (navigator.geolocation) {
+    if (Object.keys(mem.pins).length) {
+      pinsRef.current = { ...mem.pins };
+      setPins(pinsRef.current);
+      Object.entries(mem.pins).forEach(([k, pos]) => addMarker(k, pos));
+    }
+    if (!mem.center && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (p) => { if (mapRef.current) mapRef.current.setView([p.coords.latitude, p.coords.longitude], 12); },
         () => {}, { timeout: 6000 });
     }
-    return () => { map.remove(); mapRef.current = null; markersRef.current = {}; };
+    // the map stays mounted (hidden via CSS on other tabs) — refresh size when revealed
+    const ro = new ResizeObserver(() => { if (mapRef.current) mapRef.current.invalidateSize(); });
+    ro.observe(divRef.current);
+    return () => {
+      ro.disconnect();
+      try { map.remove(); } catch { /* mid-animation teardown */ }
+      mapRef.current = null;
+      markersRef.current = {};
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -63,8 +86,33 @@ export const ExplorerMap = ({ onUseArea, onSendToStrip }) => {
     Object.values(markersRef.current).forEach((m) => m.remove());
     markersRef.current = {};
     pinsRef.current = {};
+    mem.pins = {};
     setPins({});
     setTargetBoth("center");
+  };
+
+  const captureView = async () => {
+    setBusy("capture");
+    try {
+      const c = mapRef.current.getCenter();
+      const size = mapRef.current.getSize();
+      const scale = Math.min(2, 1600 / Math.max(size.x, size.y));
+      const cap = await api.captureView({
+        center: { lat: c.lat, lon: c.lng },
+        zoom: mapRef.current.getZoom(),
+        width: Math.round(size.x * scale),
+        height: Math.round(size.y * scale),
+        pins: pinsRef.current,
+      });
+      toast.success(`View captured — "${cap.name}"`, {
+        description: "Saved to your capture library. Insert it from the Guide Book tab via \"Map capture\".",
+        duration: 7000,
+      });
+    } catch (e) {
+      toast.error("Capture failed", { description: e.response?.data?.detail || e.message, duration: 8000 });
+    } finally {
+      setBusy(null);
+    }
   };
 
   return (
@@ -100,6 +148,11 @@ export const ExplorerMap = ({ onUseArea, onSendToStrip }) => {
           onClick={async () => { setBusy("strip"); await onSendToStrip({ start: pinsRef.current.start, end: pinsRef.current.end || null }); setBusy(null); }}>
           {busy === "strip" ? <Loader2 size={13} className="mr-1 animate-spin" /> : <RouteIcon size={13} className="mr-1" />}
           Send Start/End to Strip Map
+        </Button>
+        <Button size="sm" variant="outline" className="text-xs border-violet-300 text-violet-700 hover:bg-violet-50" data-testid="explorer-capture-btn"
+          disabled={!!busy} onClick={captureView}>
+          {busy === "capture" ? <Loader2 size={13} className="mr-1 animate-spin" /> : <Camera size={13} className="mr-1" />}
+          Capture View for Guide Book
         </Button>
         <span className="text-[11px] text-slate-400">Drop a Center pin for an area map, or Start (+ optional End) pins for a road strip map — the region fills in automatically.</span>
       </div>

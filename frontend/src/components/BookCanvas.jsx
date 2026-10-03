@@ -5,9 +5,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Slider } from "./ui/slider";
 import {
   ChevronLeft, ChevronRight, ImagePlus, Trash2, BookOpen, FileText, Map as MapIcon, BookCopy,
-  Check, CornerRightDown, AlignCenterHorizontal, AlignCenterVertical, Crosshair, StretchHorizontal,
+  Check, CornerRightDown, AlignCenterHorizontal, AlignCenterVertical, Crosshair, StretchHorizontal, Camera,
 } from "lucide-react";
 import { FONT_STACKS } from "../lib/mapTheme";
+import { CaptureLibrary } from "./CaptureLibrary";
 
 const PAGE_IN = { letter: [8.5, 11], book: [6, 9] };
 const TEXT_PT = { title: 26, heading: 15, body: 9.5 };
@@ -19,6 +20,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font }) {
   const [sel, setSel] = useState(null);
   const [W, setW] = useState(600);
   const [draft, setDraft] = useState(DRAFT0);
+  const [capOpen, setCapOpen] = useState(false);
   const [sw, sh] = PAGE_IN[pageSize] || PAGE_IN.book;
 
   useEffect(() => {
@@ -132,6 +134,10 @@ function SheetEditor({ blocks, setBlocks, pageSize, font }) {
             onClick={() => document.getElementById("book-image-file").click()}>
             <ImagePlus size={13} className="mr-1" /> Add image
           </Button>
+          <Button variant="outline" size="sm" className="text-xs border-violet-300 text-violet-700 hover:bg-violet-50"
+            data-testid="insert-capture-btn" onClick={() => setCapOpen(true)}>
+            <Camera size={13} className="mr-1" /> Map capture
+          </Button>
           {editing ? (
             <Button size="sm" variant="outline" className="text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50"
               data-testid="composer-save-btn" onClick={() => setSel(null)}>
@@ -147,6 +153,16 @@ function SheetEditor({ blocks, setBlocks, pageSize, font }) {
         <input id="book-image-file" data-testid="book-image-file" type="file" accept="image/*" className="hidden"
           onChange={(e) => { if (e.target.files?.[0]) addImage(e.target.files[0]); e.target.value = ""; }} />
       </div>
+
+      <CaptureLibrary open={capOpen} onClose={() => setCapOpen(false)}
+        onPick={(cap) => {
+          const w = 0.7;
+          const ar = cap.ar || 0.67;
+          const b = { id: newId(), kind: "image", x: 0.15, y: 0.12, w, h: w * ar * (sw / sh), ar, data: cap.data };
+          setBlocks((cur) => [...cur, b]);
+          setSel(b.id);
+          setCapOpen(false);
+        }} />
 
       {selBlock && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-blue-200 bg-blue-50/50 p-2 shadow-sm" data-testid="selection-toolbar">

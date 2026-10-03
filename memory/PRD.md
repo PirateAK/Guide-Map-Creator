@@ -126,6 +126,11 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - pinIcon/PIN_COLORS exported from MapPickerDialog for reuse
 - Clarified to user: strip builds never required start/end (region + road = full street)
 
+## Iteration 16 (Jun 2026 — MAP VIEW PERSISTENCE + CAPTURE LIBRARY, self-tested via UI automation + curl)
+- Explorer Map holds position/zoom/pins across tab switches: component stays mounted (CSS-hidden on other tabs), module-level `mem` backup, ResizeObserver + invalidateSize on reveal. Fixed leaflet `_leaflet_pos` crash (remove during tile-fade/zoom animation) by never unmounting.
+- "Capture View for Guide Book" (ExplorerMap): POST /api/captures → backend/mapshot.py stitches OSM tiles (threaded), draws start/end/center pins + © attribution, auto-names via revgeocode, stores JPEG data-URL in `captures` collection. GET /api/captures, DELETE /api/captures/{id}.
+- Guide Book composer: "Map capture" button (insert-capture-btn) opens CaptureLibrary.jsx dialog; picking one inserts a normal image block (drag/resize/presets, exports to PDF — verified 7-page export with capture on cover).
+
 ## Backlog / Future (P1/P2)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)

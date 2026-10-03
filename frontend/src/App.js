@@ -644,6 +644,9 @@ function MapCreator() {
         </aside>
 
         <main className="flex-1 overflow-auto p-4 lg:p-8">
+          <div className={mapType === "area" && !areaData && !areaBuilding ? "h-full" : "hidden"} data-testid="area-empty-state">
+            <ExplorerMap onUseArea={useAreaCenter} onSendToStrip={sendPinsToStrip} />
+          </div>
           {mapType === "book" && <BookCanvas bookState={bookState} projects={projects} />}
           {mapType === "offline" && (
             <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="offline-info-state">
@@ -664,11 +667,6 @@ function MapCreator() {
           )}
           {mapType === "area" && (
             <>
-              {!areaData && !areaBuilding && (
-                <div className="h-full" data-testid="area-empty-state">
-                  <ExplorerMap onUseArea={useAreaCenter} onSendToStrip={sendPinsToStrip} />
-                </div>
-              )}
               {areaBuilding && !areaData && (
                 <div className="h-full flex flex-col items-center justify-center gap-3 text-slate-500" data-testid="area-building-state">
                   <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
