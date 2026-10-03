@@ -1,0 +1,22 @@
+{
+  "summary": "Verified all 4 fixes for the pre-load region bugs: (1) 429-aware elevation backoff with pause-responsive waits + friendly Resume error, (2) Overpass remark rejection + v2 cache key, (3) zero-roads guard writing status=error with ckpt=None, (4) frontend error text wraps inside card with break-all and Resume button stays visible. 12/12 pytest cases pass; frontend DOM-measured check confirms err_right(340) <= card_right(419) <= panel_right(439) with word-break=break-all and Resume button visible/clickable. Regressions pass (regions list, Ketchikan ready with 457 roads, demo-route-tongass returns 2 pages, region export returns gmc-region-pack).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration9.py",
+    "/app/test_reports/pytest/iteration_9.xml",
+    "/app/test_reports/pytest/offline_error_wrap.png"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "region_cache._fetch_elev_batch: friendly error message is good, but no exponential-cap. 20*(attempt+1) across 5 attempts totals ~300s of blocked thread; acceptable because _check_control keeps pause/cancel responsive.",
+    "overpass_client.overpass_query: v2 key invalidates old poisoned cache; consider also deleting legacy keys lazily to keep collection small (non-blocking).",
+    "run_preload zero-roads guard correctly resets ckpt=None so Resume restarts from scratch — good."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration9.py"],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100%"},
+  "seed_data_creation": "Inserted TEST_errfrontend_01c6a620 region with long open-meteo error string, screenshotted wrap, then DELETE /api/regions/{id} cleanup confirmed ok.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Ketchikan (1 mi) ready region rid=349909b4-... has 457 roads. Saxman (0.5 mi) is in error/paused state from an earlier Overpass outage — leave as-is. Mongo access requires loading both /app/frontend/.env (REACT_APP_BACKEND_URL) and /app/backend/.env (MONGO_URL/DB_NAME) before importing region_cache/overpass_client."
+}
