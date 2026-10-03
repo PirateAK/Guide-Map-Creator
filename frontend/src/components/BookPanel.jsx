@@ -1,0 +1,124 @@
+import React, { useState } from "react";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+import { Button } from "./ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Separator } from "./ui/separator";
+import { BookOpen, Loader2, Plus, Trash2, Download, Printer, ArrowLeft, FileText, Map as MapIcon, BookCopy } from "lucide-react";
+
+const SIZE_LABELS = { book: "Guide book 6 × 9", letter: "Letter 8.5 × 11" };
+
+export const BookPanel = ({ bookState }) => {
+  const { books, book, setBook, cursor, choosing, create, open, close, remove, goto, deletePage, exportBook, exporting, setChoosing } = bookState;
+  const [name, setName] = useState("");
+  const [size, setSize] = useState("book");
+  const [font, setFont] = useState("serif");
+
+  if (!book) {
+    return (
+      <div className="flex h-full flex-col overflow-y-auto bg-white p-5 space-y-4" data-testid="book-panel">
+        <div>
+          <h2 className="font-heading text-lg font-bold text-slate-900 flex items-center gap-2"><BookOpen size={18} className="text-blue-600" /> Guide Books</h2>
+          <p className="text-xs text-slate-500">Author complete books — covers, text pages and your saved maps — and export them print-ready.</p>
+        </div>
+        <div className="space-y-3 rounded-md border border-dashed border-slate-300 p-3">
+          <Label className="text-xs font-semibold text-slate-600">New guide book</Label>
+          <Input data-testid="book-name-input" placeholder="Book title (e.g. Ketchikan Road Guide)" value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="grid grid-cols-2 gap-2">
+            <Select value={size} onValueChange={setSize}>
+              <SelectTrigger data-testid="book-size-select"><SelectValue /></SelectTrigger>
+              <SelectContent className="bg-white">
+                <SelectItem value="book">Guide book 6 × 9</SelectItem>
+                <SelectItem value="letter">Letter 8.5 × 11</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={font} onValueChange={setFont}>
+              <SelectTrigger data-testid="book-font-select"><SelectValue /></SelectTrigger>
+              <SelectContent className="bg-white">
+                <SelectItem value="serif">Book serif</SelectItem>
+                <SelectItem value="sans">Clean sans-serif</SelectItem>
+                <SelectItem value="mono">Typewriter</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" data-testid="book-create-btn"
+            disabled={!name.trim()} onClick={() => { create(name.trim(), size, font); setName(""); }}>
+            <Plus className="mr-2 h-4 w-4" /> Create Book
+          </Button>
+        </div>
+        <div className="space-y-2">
+          <Label className="text-xs font-semibold text-slate-600">Your books ({books.length})</Label>
+          {books.length === 0 && <p className="text-xs text-slate-400" data-testid="books-empty">No books yet — create your first above.</p>}
+          {books.map((b) => (
+            <div key={b.id} className="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-1.5 text-sm" data-testid={`book-row-${b.id}`}>
+              <button className="text-left flex-1 hover:text-blue-700 flex items-center gap-1.5" data-testid={`book-open-${b.id}`} onClick={() => open(b.id)}>
+                <BookCopy size={14} className="text-slate-400" />
+                <span className="font-medium text-slate-800">{b.name}</span>
+                <span className="text-xs text-slate-500">{b.n_pages} pages · {SIZE_LABELS[b.page_size] || b.page_size}</span>
+              </button>
+              <button className="text-slate-400 hover:text-red-600" data-testid={`book-delete-${b.id}`} onClick={() => remove(b.id)}>
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const posTest = (c) => (choosing ? false : cursor === c);
+  return (
+    <div className="flex h-full flex-col overflow-y-auto bg-white p-5 space-y-4" data-testid="book-panel-open">
+      <button className="text-xs text-slate-500 hover:text-blue-700 flex items-center gap-1 self-start" data-testid="book-close-btn" onClick={close}>
+        <ArrowLeft size={13} /> All books
+      </button>
+      <div className="space-y-1.5">
+        <Label>Book title</Label>
+        <Input data-testid="book-title-edit" value={book.name} onChange={(e) => setBook({ ...book, name: e.target.value })} />
+        <p className="text-[11px] text-slate-400">{SIZE_LABELS[book.page_size] || book.page_size} · autosaves as you work</p>
+      </div>
+      <Separator />
+      <div className="space-y-1.5">
+        <Label className="text-xs font-semibold text-slate-600">Page sequence</Label>
+        <button data-testid="book-goto-front" onClick={() => goto("front")}
+          className={`w-full rounded-md border px-2.5 py-1.5 text-left text-sm ${posTest("front") ? "border-blue-400 bg-blue-50 text-blue-800" : "border-slate-200 text-slate-700 hover:border-slate-300"}`}>
+          Front Cover
+        </button>
+        {book.pages.map((p, i) => (
+          <div key={p.id} className={`flex items-center rounded-md border px-2.5 py-1.5 text-sm ${posTest(i) ? "border-blue-400 bg-blue-50" : "border-slate-200 hover:border-slate-300"}`} data-testid={`book-page-row-${i}`}>
+            <button className="flex-1 text-left flex items-center gap-1.5 text-slate-700" data-testid={`book-goto-page-${i}`} onClick={() => goto(i)}>
+              {p.type === "map" ? <MapIcon size={13} className="text-emerald-600" /> : <FileText size={13} className="text-slate-400" />}
+              Page {i + 1}
+              <span className="text-[10px] rounded-full bg-slate-100 px-1.5 text-slate-500">{p.type === "map" ? "map" : "text"}</span>
+            </button>
+            <button className="text-slate-400 hover:text-red-600" data-testid={`book-page-delete-${i}`} onClick={() => deletePage(i)}>
+              <Trash2 size={13} />
+            </button>
+          </div>
+        ))}
+        <button data-testid="book-add-page" onClick={() => setChoosing(true)}
+          className={`w-full rounded-md border border-dashed px-2.5 py-1.5 text-left text-sm ${choosing ? "border-blue-400 bg-blue-50 text-blue-800" : "border-slate-300 text-slate-500 hover:border-slate-400"}`}>
+          <Plus size={13} className="inline mr-1" /> Add page…
+        </button>
+        <button data-testid="book-goto-back" onClick={() => goto("back")}
+          className={`w-full rounded-md border px-2.5 py-1.5 text-left text-sm ${posTest("back") ? "border-blue-400 bg-blue-50 text-blue-800" : "border-slate-200 text-slate-700 hover:border-slate-300"}`}>
+          Back Cover
+        </button>
+      </div>
+      <Separator />
+      <div className="space-y-2">
+        <Button className="w-full bg-red-600 hover:bg-red-700 text-white" data-testid="book-export-digital"
+          disabled={!!exporting} onClick={() => exportBook("digital")}>
+          {exporting === "digital" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+          Export PDF (digital)
+        </Button>
+        <Button variant="outline" className="w-full border-slate-300" data-testid="book-export-print"
+          disabled={!!exporting} onClick={() => exportBook("print")}>
+          {exporting === "print" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
+          Export print-ready PDF
+        </Button>
+        <p className="text-[11px] text-slate-400">Print-ready pads interior pages so the back cover lands on the back — hand it straight to your local printer.</p>
+      </div>
+    </div>
+  );
+};

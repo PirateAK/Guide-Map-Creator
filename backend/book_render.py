@@ -1,0 +1,101 @@
+import base64
+import io
+import textwrap
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.backends.backend_pdf import PdfPages
+
+from pdf_render import PAGE_SIZES, FONT_FAMILIES, _emit_project
+from area_render import emit_area_page
+
+TEXT_PT = {"title": 26, "heading": 15, "body": 9.5}
+
+
+class _CountingPdf:
+    def __init__(self, pdf):
+        self.pdf = pdf
+        self.n = 0
+
+    def savefig(self, fig):
+        self.pdf.savefig(fig)
+        self.n += 1
+
+
+def _wrap(text, w_frac, page_w_in, fontsize):
+    max_chars = max(8, int(w_frac * page_w_in * 72 / (0.52 * fontsize)))
+    lines = []
+    for ln in (text or "").split("\n"):
+        lines.extend(textwrap.wrap(ln, max_chars) or [""])
+    return "\n".join(lines)
+
+
+def _emit_blocks(pdf, blocks, figsize):
+    fig = plt.figure(figsize=figsize)
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+    ax.set_autoscale_on(False)
+    for b in blocks or []:
+        try:
+            x = float(b.get("x", 0.1))
+            y = float(b.get("y", 0.1))
+            w = float(b.get("w", 0.8))
+        except (TypeError, ValueError):
+            continue
+        if b.get("kind") == "image" and b.get("data"):
+            try:
+                from PIL import Image
+                raw = base64.b64decode(b["data"].split(",", 1)[1])
+                img = Image.open(io.BytesIO(raw))
+                h = float(b.get("h", 0.3))
+                ax.imshow(img, extent=(x, x + w, 1 - y - h, 1 - y), aspect="auto", zorder=1)
+            except Exception:
+                continue
+        elif b.get("kind") == "text" and (b.get("text") or "").strip():
+            fs = TEXT_PT.get(b.get("size"), 9.5)
+            ha = "center" if b.get("align") == "center" else "left"
+            tx = x + w / 2 if ha == "center" else x
+            ax.text(tx, 1 - y, _wrap(b["text"], w, figsize[0], fs), fontsize=fs,
+                    color=b.get("color") or "#0F172A", ha=ha, va="top",
+                    fontweight="bold" if b.get("size") == "title" else "normal",
+                    linespacing=1.35, zorder=2)
+    pdf.savefig(fig)
+    plt.close(fig)
+
+
+def _blank(pdf, figsize):
+    fig = plt.figure(figsize=figsize)
+    fig.gca().axis("off")
+    pdf.savefig(fig)
+    plt.close(fig)
+
+
+def render_book_pdf(book, items, mode="digital"):
+    """items: resolved pages [{kind: 'blocks'|'strip'|'area'|'missing', ...}]."""
+    size = PAGE_SIZES.get(book.get("page_size", "book"), PAGE_SIZES["book"])
+    figsize = size
+    fam = FONT_FAMILIES.get(book.get("font"), "DejaVu Sans")
+    buf = io.BytesIO()
+    with plt.rc_context({"font.family": fam}), PdfPages(buf) as raw:
+        pdf = _CountingPdf(raw)
+        _emit_blocks(pdf, (book.get("front_cover") or {}).get("blocks"), figsize)
+        for it in items:
+            if it["kind"] == "blocks":
+                _emit_blocks(pdf, it["blocks"], figsize)
+            elif it["kind"] == "area":
+                emit_area_page(pdf, it["area"], it["settings"], it["markers"])
+            elif it["kind"] == "strip":
+                _emit_project(pdf, it["route"], it["settings"], it["markers"])
+            else:
+                _emit_blocks(pdf, [{"kind": "text", "x": 0.1, "y": 0.45, "w": 0.8, "size": "body",
+                                    "align": "center", "color": "#B45309",
+                                    "text": "This map page refers to a saved project that no longer exists."}],
+                             figsize)
+        if mode == "print" and (pdf.n + 1) % 2 == 1:
+            _blank(pdf, figsize)
+        _emit_blocks(pdf, (book.get("back_cover") or {}).get("blocks"), figsize)
+    buf.seek(0)
+    return buf.read()

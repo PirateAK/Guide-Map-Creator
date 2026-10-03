@@ -85,6 +85,27 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Known upstream: all 3 public Overpass endpoints unreachable from pod during session — graceful (pause/resume/packs are the mitigation); demo + cached regions fully usable offline
 - NEXT SESSION (user approved, see memory/TOMORROW.md): Guide Book Builder tab — page-by-page book authoring (Front Cover / Page / Map / Back Cover), sheet editor with text + draggable images, forced page sequence with back/forward editing, digital or print-ready PDF export
 
+## Iteration 11 (Jun 2026 — bug fixes, tested 12/12 backend + frontend DOM check, iteration_9.json)
+- Open-Meteo 429 fix: region preload elevation phase now uses _fetch_elev_batch with 429-aware backoff (waits 20/40/60/80s, pause/cancel stay responsive during waits), 1.5s pacing between batches, friendly "progress saved — hit Resume" error instead of raw URL; route_builder.fetch_elevations also retries 429 (12s/24s)
+- Overpass "silent empty" fix: HTTP 200 responses carrying remark "runtime error/timed out" are now rejected and NEVER cached; overpass_cache key bumped to v2 so previously poisoned empty entries are orphaned (user's Sitka/Petersburg regions showed ready with 0 roads — must delete + re-download on their machine after pulling)
+- Zero-roads guard: a preload finishing with 0 roads is marked error (ckpt reset for full restart on Resume), never ready
+- UI: region error text wraps inside the card (min-w-0 break-all), Resume button stays visible
+- USER ACTION REQUIRED: push → pull → rebuild .exe; delete bad Sitka/Petersburg regions locally and re-download
+
+## Iteration 12 (Jun 2026 — GUIDE BOOK BUILDER, tested 7/7 backend + all frontend flows, iteration_10.json)
+- 4th tab "Guide Book": author complete books — Front Cover → pages (forced sequence w/ back/forward arrows) → Back Cover
+- Sheet editor: text blocks (live typing, title/heading/body sizes, align, color, width slider, drag to position) + image blocks (file import, client-side downscale to 1400px JPEG, drag + aspect-locked resize); blocks stored as fractions, autosaved (800ms debounce)
+- Page types via chooser after "Save & Next": Text & Images / Map (inserts a saved strip/area project's fully rendered page(s) on export; missing projects render a placeholder) / Back Cover (finish)
+- Export: digital PDF + print-ready PDF (pads interior so back cover lands even); per-book trim size (6×9 / Letter) + font (serif/sans/mono)
+- Files: backend/book_render.py (render_book_pdf, _emit_blocks w/ textwrap + base64 imshow, _CountingPdf), server.py books CRUD + /api/books/{id}/export, frontend hooks/useBook.js + BookPanel.jsx + BookCanvas.jsx, App.js tab-book
+- DB: new `books` collection {_id,name,page_size,font,front_cover{blocks},back_cover{blocks},pages[{id,type,blocks,project_id}]} — works in Mongo and desktop SQLite
+- NEXT (Full-Circle Part 1, queued in TOMORROW.md): QR code stamping (cover/back/map placement, configurable URL) + .gmcguide digital guide export/import
+
+## Iteration 12b (Jun 2026 — book editor UX, self-tested via UI automation screenshot)
+- Text Composer card above the sheet: write text w/ style tools (size/align/color) first, then "Add to Page" drops it on the sheet ready to drag; selecting an existing text block switches the composer to live-edit mode with a "Done" button
+- Selection toolbar with position presets: Center horizontally / Center vertically / Center on page (measures rendered block height) / Full width, plus width slider + delete
+- data-testids: text-composer, composer-text-input, composer-save-btn, selection-toolbar, center-h-btn, center-v-btn, center-page-btn, full-width-btn
+
 ## Backlog / Future (P1/P2)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
