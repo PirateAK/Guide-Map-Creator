@@ -5,10 +5,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from "./ui/button";
 import { Eraser } from "lucide-react";
 
-const PIN_COLORS = { start: "#059669", end: "#DC2626", center: "#2563EB" };
+export const PIN_COLORS = { start: "#059669", end: "#DC2626", center: "#2563EB" };
 const PIN_LABELS = { start: "START", end: "END", center: "CENTER" };
 
-const pinIcon = (key) => L.divIcon({
+export const pinIcon = (key) => L.divIcon({
   className: "",
   iconSize: [0, 0],
   html: `<div style="transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:none;">

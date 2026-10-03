@@ -18,7 +18,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from geometry import cumulative_miles, project_point
 from map_layout import build_page, compute_pages
-from overpass_client import geocode
+from overpass_client import geocode, revgeocode
 from pdf_render import render_book, render_pdf
 from book_render import render_book_pdf
 from places import find_places, find_places_in_area
@@ -206,6 +206,17 @@ def geocode_endpoint(req: GeocodeRequest):
         result = geocode(q)
     if not result:
         raise HTTPException(status_code=404, detail=f"Could not find '{req.query}'.")
+    return result
+
+
+@api.post("/revgeocode")
+def revgeocode_endpoint(req: Point):
+    try:
+        result = revgeocode(req.lat, req.lon)
+    except Exception:
+        result = None
+    if not result:
+        raise HTTPException(status_code=404, detail="Could not identify that location.")
     return result
 
 
