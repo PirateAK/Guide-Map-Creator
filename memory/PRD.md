@@ -131,6 +131,11 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - "Capture View for Guide Book" (ExplorerMap): POST /api/captures → backend/mapshot.py stitches OSM tiles (threaded), draws start/end/center pins + © attribution, auto-names via revgeocode, stores JPEG data-URL in `captures` collection. GET /api/captures, DELETE /api/captures/{id}.
 - Guide Book composer: "Map capture" button (insert-capture-btn) opens CaptureLibrary.jsx dialog; picking one inserts a normal image block (drag/resize/presets, exports to PDF — verified 7-page export with capture on cover).
 
+## Iteration 17 (Jun 2026 — QR STAMPING + SPONSOR QR BLOCKS + CAPTURE DECORATIONS, self-tested: PDF pixmap renders + UI automation)
+- Capture decorations: optional north arrow (top-right) + US-unit scale bar (bottom-left) on map captures; "N arrow + scale bar" checkbox next to capture button (default on). `decorations` flag on POST /api/captures.
+- Book-level QR stamp (Full-Circle Part 1): per-book `qr` field {url, on_front, on_back, on_maps, corner}. BookPanel "QR code stamp" section with live preview (GET /api/qr.png?url=). Stamped post-render via qr_stamp.py (qrcode + pymupdf insert_image) on front cover / every map page / back cover; page indices tracked in render_book_pdf (print-mode blank not stamped). WYSIWYG corner overlay on cover sheets.
+- Sponsor QR blocks (user's monetization idea): "Add QR" button in page composer → dialog (URL + optional caption + live preview) → draggable/resizable block kind "qr" with rounded frame; caption centered below; "Edit URL / caption" in selection toolbar; renders in PDF via FancyBboxPatch frame + QR imshow in book_render._emit_blocks. Unlimited per page, each with own link.
+
 ## Backlog / Future (P1/P2)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)

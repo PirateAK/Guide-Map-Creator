@@ -45,7 +45,35 @@ def _emit_blocks(pdf, blocks, figsize):
             w = float(b.get("w", 0.8))
         except (TypeError, ValueError):
             continue
-        if b.get("kind") == "image" and b.get("data"):
+        if b.get("kind") == "qr" and (b.get("url") or "").strip():
+            try:
+                from PIL import Image
+                from matplotlib.patches import FancyBboxPatch
+                from qr_stamp import qr_png_bytes
+                qr_img = Image.open(io.BytesIO(qr_png_bytes(b["url"].strip())))
+                figw, figh = figsize
+                qr_h = w * figw / figh
+                caption = (b.get("caption") or "").strip()
+                cap_fs = 7.5
+                cap_h = 0.0
+                cap_text = ""
+                if caption:
+                    cap_text = _wrap(caption, w, figw, cap_fs)
+                    cap_h = (cap_text.count("\n") + 1) * cap_fs * 1.3 / (figh * 72)
+                pad_x = 0.018 * (6.0 / figw)
+                pad_y = pad_x * figw / figh
+                top = 1 - y
+                ax.add_patch(FancyBboxPatch(
+                    (x - pad_x, top - qr_h - cap_h - pad_y), w + 2 * pad_x, qr_h + cap_h + 2 * pad_y,
+                    boxstyle="round,pad=0.004", facecolor="white", edgecolor="#CBD5E1",
+                    linewidth=0.8, zorder=1, mutation_aspect=figw / figh))
+                ax.imshow(qr_img, extent=(x, x + w, top - qr_h, top), aspect="auto", zorder=2)
+                if cap_text:
+                    ax.text(x + w / 2, top - qr_h - 0.003, cap_text, fontsize=cap_fs, color="#475569",
+                            ha="center", va="top", linespacing=1.25, zorder=2)
+            except Exception:
+                continue
+        elif b.get("kind") == "image" and b.get("data"):
             try:
                 from PIL import Image
                 raw = base64.b64decode(b["data"].split(",", 1)[1])

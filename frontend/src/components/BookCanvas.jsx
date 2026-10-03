@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
+import { Input } from "./ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Slider } from "./ui/slider";
 import {
@@ -22,6 +24,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
   const [W, setW] = useState(600);
   const [draft, setDraft] = useState(DRAFT0);
   const [capOpen, setCapOpen] = useState(false);
+  const [qrForm, setQrForm] = useState(null);
   const [sw, sh] = PAGE_IN[pageSize] || PAGE_IN.book;
 
   useEffect(() => {
@@ -139,6 +142,10 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
             data-testid="insert-capture-btn" onClick={() => setCapOpen(true)}>
             <Camera size={13} className="mr-1" /> Map capture
           </Button>
+          <Button variant="outline" size="sm" className="text-xs border-blue-300 text-blue-700 hover:bg-blue-50"
+            data-testid="add-qr-btn" onClick={() => setQrForm({ url: "", caption: "" })}>
+            <QrCode size={13} className="mr-1" /> Add QR
+          </Button>
           {editing ? (
             <Button size="sm" variant="outline" className="text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50"
               data-testid="composer-save-btn" onClick={() => setSel(null)}>
@@ -165,9 +172,54 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
           setCapOpen(false);
         }} />
 
+      <Dialog open={!!qrForm} onOpenChange={(v) => { if (!v) setQrForm(null); }}>
+        <DialogContent className="bg-white max-w-md" data-testid="qr-block-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-heading">{qrForm?.id ? "Edit QR code" : "Add a QR code"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-slate-600">Link (where scanning takes people)</p>
+              <Input data-testid="qr-block-url-input" placeholder="https://joes-diner.com"
+                value={qrForm?.url || ""} onChange={(e) => setQrForm((f) => ({ ...f, url: e.target.value }))} />
+            </div>
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-slate-600">Caption under the code (optional)</p>
+              <Input data-testid="qr-block-caption-input" placeholder="Scan for Joe's Diner — 2 blocks ahead"
+                value={qrForm?.caption || ""} onChange={(e) => setQrForm((f) => ({ ...f, caption: e.target.value }))} />
+            </div>
+            {(qrForm?.url || "").trim() && (
+              <div className="flex justify-center">
+                <div className="rounded-lg border border-slate-300 bg-white p-2 w-28">
+                  <img src={qrPngUrl(qrForm.url.trim())} alt="QR preview" className="w-full" />
+                  {(qrForm?.caption || "").trim() && <p className="text-center text-[9px] text-slate-500 leading-tight mt-0.5">{qrForm.caption}</p>}
+                </div>
+              </div>
+            )}
+            <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" data-testid="qr-block-save-btn"
+              disabled={!(qrForm?.url || "").trim()}
+              onClick={() => {
+                const url = qrForm.url.trim();
+                const caption = (qrForm.caption || "").trim();
+                if (qrForm.id) {
+                  patch(qrForm.id, { url, caption });
+                } else {
+                  const b = { id: newId(), kind: "qr", x: 0.37, y: 0.3, w: 0.22, url, caption };
+                  setBlocks((cur) => [...cur, b]);
+                  setSel(b.id);
+                }
+                setQrForm(null);
+              }}>
+              {qrForm?.id ? "Save changes" : "Place on page"}
+            </Button>
+            <p className="text-[11px] text-slate-400">Perfect for sponsors — a quiet ad that only speaks when someone scans it. Place as many as you like, each with its own link.</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {selBlock && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-blue-200 bg-blue-50/50 p-2 shadow-sm" data-testid="selection-toolbar">
-          <span className="text-[11px] font-semibold text-slate-600">{selBlock.kind === "image" ? "Image" : "Text"} selected — drag it, or:</span>
+          <span className="text-[11px] font-semibold text-slate-600">{selBlock.kind === "image" ? "Image" : selBlock.kind === "qr" ? "QR code" : "Text"} selected — drag it, or:</span>
           <button type="button" className={presetBtn} title="Center horizontally" data-testid="center-h-btn"
             onClick={() => patch(sel, centerH())}><AlignCenterHorizontal size={15} /></button>
           <button type="button" className={presetBtn} title="Center vertically" data-testid="center-v-btn"
@@ -184,6 +236,12 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
                 patch(sel, selBlock.kind === "image" ? { w, h: w * (selBlock.ar || 0.7) * (sw / sh) } : { w });
               }} />
           </div>
+          {selBlock.kind === "qr" && (
+            <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" data-testid="edit-qr-btn"
+              onClick={() => setQrForm({ id: sel, url: selBlock.url || "", caption: selBlock.caption || "" })}>
+              Edit URL / caption
+            </button>
+          )}
           <div className="flex-1" />
           <button type="button" className="text-slate-400 hover:text-red-600" title="Delete element" data-testid="block-delete-btn"
             onClick={() => { setBlocks((cur) => cur.filter((b) => b.id !== sel)); setSel(null); }}>
@@ -207,6 +265,21 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
         {blocks.map((b) => {
           const common = { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%` };
           const ring = sel === b.id ? "ring-2 ring-blue-500 ring-offset-1" : "hover:ring-1 hover:ring-blue-300";
+          if (b.kind === "qr") {
+            return (
+              <div key={b.id} data-testid={`block-${b.id}`}
+                className={`absolute cursor-grab rounded-lg border border-slate-300 bg-white ${ring}`}
+                style={{ ...common, padding: Math.max(3, b.w * W * 0.06) }}
+                onPointerDown={(e) => startDrag(e, b)}>
+                <img src={qrPngUrl(b.url || " ")} alt="QR" draggable={false} className="w-full pointer-events-none" />
+                {(b.caption || "").trim() && (
+                  <p className="text-center pointer-events-none" style={{ fontSize: Math.max(6, 7.5 * pxPerPt), lineHeight: 1.25, color: "#475569" }}>
+                    {b.caption}
+                  </p>
+                )}
+              </div>
+            );
+          }
           if (b.kind === "image") {
             return (
               <img key={b.id} src={b.data} alt="" draggable={false} data-testid={`block-${b.id}`}
