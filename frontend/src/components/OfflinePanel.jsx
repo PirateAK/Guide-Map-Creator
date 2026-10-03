@@ -237,8 +237,8 @@ export const OfflinePanel = () => {
               </p>
             )}
             {r.status === "error" && (
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] text-red-600 flex-1">{r.error}</p>
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-[11px] text-red-600 flex-1 min-w-0 break-all" data-testid={`region-error-${r.id}`}>{r.error}</p>
                 <button type="button" data-testid={`region-retry-${r.id}`} onClick={() => onResume(r)}
                   className="rounded-md border border-slate-300 px-2 py-0.5 text-[11px] text-slate-700 hover:border-blue-400 hover:text-blue-700 shrink-0">
                   Resume

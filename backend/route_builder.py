@@ -1,6 +1,7 @@
 import logging
 import math
 import re
+import time
 import uuid
 
 from shapely.geometry import LineString
@@ -212,10 +213,16 @@ def fetch_elevations(pts, cum, zero_mile, min_mile, max_mile, n=90):
         if hit:
             elev = _json.loads(hit["result"])
         else:
-            r = requests.get("https://api.open-meteo.com/v1/elevation",
-                             params={"latitude": lats, "longitude": lons}, timeout=20)
-            r.raise_for_status()
-            elev = r.json()["elevation"]
+            elev = None
+            for attempt in range(3):
+                r = requests.get("https://api.open-meteo.com/v1/elevation",
+                                 params={"latitude": lats, "longitude": lons}, timeout=20)
+                if r.status_code == 429 and attempt < 2:
+                    time.sleep(12 * (attempt + 1))
+                    continue
+                r.raise_for_status()
+                elev = r.json()["elevation"]
+                break
             geocode_col.replace_one({"_id": key}, {"_id": key, "result": _json.dumps(elev)}, upsert=True)
     out = []
     for k, i in enumerate(idxs):

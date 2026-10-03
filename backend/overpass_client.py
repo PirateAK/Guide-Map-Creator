@@ -23,7 +23,8 @@ geocode_col = _db["geocode_cache"]
 
 
 def overpass_query(q, use_cache=True):
-    key = hashlib.sha256(q.encode()).hexdigest()
+    # v2: key versioned so empty responses cached before the remark-check fix are never reused
+    key = hashlib.sha256(("v2:" + q).encode()).hexdigest()
     if use_cache:
         hit = cache_col.find_one({"_id": key})
         if hit:
@@ -34,6 +35,12 @@ def overpass_query(q, use_cache=True):
             r = requests.post(ep, data={"data": q}, headers={"User-Agent": "GuideMapCreator/1.0"}, timeout=90)
             if r.status_code == 200:
                 data = r.json()
+                remark = (data.get("remark") or "").lower()
+                if "runtime error" in remark or "timed out" in remark:
+                    # Overpass returns HTTP 200 with a remark when the query dies server-side.
+                    # Treating that as success stores empty map data — never cache it.
+                    last_err = f"server overloaded ({data.get('remark', '')[:80]})"
+                    continue
                 cache_col.replace_one(
                     {"_id": key},
                     {"_id": key, "response": json.dumps(data), "created_at": datetime.now(timezone.utc).isoformat()},

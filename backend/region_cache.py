@@ -128,6 +128,38 @@ def _sample_elevation_points(hw_elements, max_samples=4200):
     return samples
 
 
+def _fetch_elev_batch(rid, batch):
+    """One Open-Meteo call (<=100 pts) with 429-aware backoff. Pause/Cancel stay responsive."""
+    import requests
+    lats = ",".join(f"{p[0]:.5f}" for p in batch)
+    lons = ",".join(f"{p[1]:.5f}" for p in batch)
+    last = None
+    for attempt in range(5):
+        try:
+            r = requests.get("https://api.open-meteo.com/v1/elevation",
+                             params={"latitude": lats, "longitude": lons}, timeout=25)
+            if r.status_code == 429:
+                last = "elevation server rate limit (HTTP 429)"
+                wait = 20 * (attempt + 1)
+                _update(rid, step=f"Elevation grid \u2014 server busy, waiting {wait}s\u2026")
+                for _ in range(wait):
+                    time.sleep(1)
+                    _check_control(rid)
+                continue
+            r.raise_for_status()
+            vals = r.json()["elevation"]
+            _update(rid, step="Elevation grid")
+            return vals
+        except requests.RequestException as exc:
+            last = str(exc)[:120]
+            for _ in range(5):
+                time.sleep(1)
+                _check_control(rid)
+    raise RuntimeError(
+        f"Elevation service kept refusing requests ({last}). "
+        "Your progress is saved \u2014 wait a few minutes, then hit Resume to finish this region.")
+
+
 def run_preload(rid):
     _active.add(rid)
     try:
@@ -160,7 +192,7 @@ def run_preload(rid):
             ckpt = {"phase": pi + 1, "unit": 0, "seq": ckpt["seq"], "size": size}
             _update(rid, ckpt=ckpt)
 
-        import requests
+        import requests  # noqa: F401
         _update(rid, step="Elevation grid", progress=82)
         hw = _dedup(_load(rid, "hw"))
         samples = _sample_elevation_points(hw)
@@ -168,30 +200,27 @@ def run_preload(rid):
         for bi in range(ckpt["seq"].get("elev", 0), nb):
             _check_control(rid)
             batch = samples[bi * 100:(bi + 1) * 100]
-            lats = ",".join(f"{p[0]:.5f}" for p in batch)
-            lons = ",".join(f"{p[1]:.5f}" for p in batch)
-            vals = None
-            for attempt in range(3):
-                try:
-                    r = requests.get("https://api.open-meteo.com/v1/elevation",
-                                     params={"latitude": lats, "longitude": lons}, timeout=25)
-                    r.raise_for_status()
-                    vals = r.json()["elevation"]
-                    break
-                except Exception:
-                    if attempt == 2:
-                        raise
-                    time.sleep(4)
+            vals = _fetch_elev_batch(rid, batch)
             rows = [[round(batch[k][0], 5), round(batch[k][1], 5), vals[k]] for k in range(len(batch))]
             size += _store_batch(rid, "elev", bi, rows)
             ckpt = {"phase": 3, "unit": 0, "seq": {**ckpt["seq"], "elev": bi + 1}, "size": size}
             _update(rid, ckpt=ckpt, size_bytes=size, progress=82 + int(16 * (bi + 1) / nb))
+            if bi + 1 < nb:
+                time.sleep(1.5)
+                _check_control(rid)
         _elev_bin_cache.pop(rid, None)
 
         counts = {"roads": len(hw),
                   "places": len(_dedup(_load(rid, "other"))),
                   "buildings": len(_dedup(_load(rid, "bld"))),
                   "elevation_samples": len(_load(rid, "elev"))}
+        if counts["roads"] == 0:
+            _update(rid, status="error", step="Failed", counts=counts, size_bytes=size,
+                    ckpt=None, control=None,
+                    error="Map servers returned no road data for this area (they were likely overloaded). "
+                          "Wait a few minutes, then hit Resume to retry.")
+            logger.warning("Region %s finished with zero roads — marked error, ckpt reset", rid)
+            return
         _update(rid, status="ready", step="Done", progress=100, size_bytes=size,
                 counts=counts, ckpt=None, control=None, error="")
         logger.info("Region %s preloaded: %s", rid, counts)
