@@ -1,0 +1,30 @@
+{
+  "summary": "Tested the Guide Book Builder (4th tab) end-to-end: 7/7 backend pytest cases pass (books CRUD, update persistence, 404s, delete, digital export = 7 pages, print export = 8 pages / even back cover, missing-project renders placeholder (digital=8), 404 on unknown book export). Frontend Playwright flows all pass: create book → Front Cover; add text block + live-typed text; toolbar size/align/color/width/delete all applied; mouse-drag moved block by delta (~120px x, ~80px y); image upload adds a 2nd block on sheet; Save & Next → chooser → choose-text-page → chooser → choose-map-page → map-project-select picks Tongass → map-page-chosen visible → chooser → choose-back-cover → book-finished-hint visible; prev button walks Back→Page2→Page1→Front and is disabled at Front; sequence panel goto/delete work; title rename autosaves (verified by close+reopen+name in list); image+text persist after reopen; book-export-digital and book-export-print trigger downloads with correct filenames (<name>.pdf and <name>_print_ready.pdf); strip-map and offline tabs still navigate. Cleaned up all TEST_ books.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "BookCanvas sheet", "issues": ["Image block uses object-fill which stretches aspect ratio if the width slider is adjusted without updating h on text blocks; for images the slider does recompute h via ar, OK. Minor: when selecting the image block, no color/size toolbar shows (expected since image), but width slider works."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration10.py",
+    "/app/test_reports/pytest/iteration_10.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "useBook.js: autosave debounce fires on every book state change including cursor-less edits — good. But `savedRef` is updated AFTER a successful PUT, so a rapid second edit while in-flight could race (last-write wins is acceptable here).",
+    "BookCanvas.jsx startDrag captures `rect = sheetRef.current.getBoundingClientRect()` once; if the sheet resizes mid-drag the mapping drifts — minor edge case.",
+    "BookCanvas.jsx startDrag: pointermove listener is removed on pointerup, but if the user drags off-window and releases, pointerup fires with {once:true} — OK. The onMove isn't removed on blur/escape; usually fine since once:true on pointerup still unbinds. Minor.",
+    "server.py export_book: items list length is driven only by non-missing/strip/area resolution; no explicit upper bound — acceptable since book pages are user-authored.",
+    "book_render.py: _emit_blocks silently skips text blocks with no (text or '').strip() — fine. Image blocks swallow all exceptions silently; a bad base64 image produces no page/no warning. Consider logging."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration10.py"],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "100%"},
+  "test_credentials": "N/A",
+  "seed_data_creation": "POST /api/demo/seed invoked (idempotent). All TEST_ books created during testing were deleted. Only pre-existing demo books remain (Test Road Guide, Down Town Ketchikan Tour Map).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Guide Book Builder is fully working. Backend endpoints: POST/GET/PUT/DELETE /api/books, POST /api/books/{id}/export with mode='digital'|'print'. Export uses render_book_pdf which composes front_cover blocks + per-page items (text blocks | strip project via _emit_project | area project via emit_area_page | missing-placeholder) + optional blank padding + back_cover. Strip demo project 'demo-project-strip' expands to 3 PDF pages (cover + 2); area 'demo-project-area' expands to 1 page. Thus digital = 1+1+3+1+1=7 pages for the spec fixture; print adds 1 blank pad → 8 (and even back cover). Playwright gotcha: use selector [data-testid=\"book-sheet\"] [data-testid^=\"block-\"] to isolate sheet blocks from toolbar block-* controls."
+}
