@@ -1,20 +1,24 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Slider } from "./ui/slider";
-import { ChevronLeft, ChevronRight, Type, ImagePlus, Trash2, BookOpen, FileText, Map as MapIcon, BookCopy } from "lucide-react";
+import {
+  ChevronLeft, ChevronRight, ImagePlus, Trash2, BookOpen, FileText, Map as MapIcon, BookCopy,
+  Check, CornerRightDown, AlignCenterHorizontal, AlignCenterVertical, Crosshair, StretchHorizontal,
+} from "lucide-react";
 import { FONT_STACKS } from "../lib/mapTheme";
 
 const PAGE_IN = { letter: [8.5, 11], book: [6, 9] };
 const TEXT_PT = { title: 26, heading: 15, body: 9.5 };
 const newId = () => Math.random().toString(36).slice(2, 10);
+const DRAFT0 = { text: "", size: "body", align: "left", color: "#0F172A" };
 
 function SheetEditor({ blocks, setBlocks, pageSize, font }) {
   const sheetRef = useRef(null);
   const [sel, setSel] = useState(null);
   const [W, setW] = useState(600);
+  const [draft, setDraft] = useState(DRAFT0);
   const [sw, sh] = PAGE_IN[pageSize] || PAGE_IN.book;
 
   useEffect(() => {
@@ -28,8 +32,19 @@ function SheetEditor({ blocks, setBlocks, pageSize, font }) {
 
   const selBlock = blocks.find((b) => b.id === sel);
   const pxPerPt = W / (sw * 72);
-
   const patch = (id, fields) => setBlocks((cur) => cur.map((b) => (b.id === id ? { ...b, ...fields } : b)));
+
+  const editing = selBlock?.kind === "text" ? selBlock : null;
+  const comp = editing || draft;
+  const setComp = (fields) => (editing ? patch(sel, fields) : setDraft((d) => ({ ...d, ...fields })));
+
+  const addToPage = () => {
+    if (!draft.text.trim()) return;
+    const b = { id: newId(), kind: "text", x: 0.1, y: 0.1, w: 0.8, ...draft };
+    setBlocks((cur) => [...cur, b]);
+    setDraft(DRAFT0);
+    setSel(b.id);
+  };
 
   const startDrag = (e, b) => {
     e.preventDefault();
@@ -45,12 +60,6 @@ function SheetEditor({ blocks, setBlocks, pageSize, font }) {
     const onUp = () => window.removeEventListener("pointermove", onMove);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp, { once: true });
-  };
-
-  const addText = () => {
-    const b = { id: newId(), kind: "text", x: 0.1, y: 0.1, w: 0.8, text: "New text — type in the box above", size: "body", align: "left", color: "#0F172A" };
-    setBlocks((cur) => [...cur, b]);
-    setSel(b.id);
   };
 
   const addImage = (file) => {
@@ -74,61 +83,98 @@ function SheetEditor({ blocks, setBlocks, pageSize, font }) {
     img.src = URL.createObjectURL(file);
   };
 
+  const measuredH = () => {
+    if (selBlock?.h != null) return selBlock.h;
+    const el = sheetRef.current?.querySelector(`[data-testid="block-${sel}"]`);
+    if (el && sheetRef.current?.clientHeight) return el.offsetHeight / sheetRef.current.clientHeight;
+    return 0.1;
+  };
+  const centerH = () => ({ x: Math.max(0, Math.round(((1 - (selBlock.w || 0.5)) / 2) * 1000) / 1000) });
+  const centerV = () => ({ y: Math.max(0, Math.round(((1 - measuredH()) / 2) * 1000) / 1000) });
+  const fullWidth = () =>
+    selBlock.kind === "image"
+      ? { x: 0.05, w: 0.9, h: 0.9 * (selBlock.ar || 0.7) * (sw / sh) }
+      : { x: 0.05, w: 0.9 };
+
+  const presetBtn = "h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-300 text-slate-600 hover:border-blue-400 hover:text-blue-700 transition-colors";
+
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-white p-2 shadow-sm" data-testid="sheet-toolbar">
-        <Button variant="outline" size="sm" className="text-xs" data-testid="add-text-btn" onClick={addText}>
-          <Type size={13} className="mr-1" /> Add text
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs" data-testid="add-image-btn"
-          onClick={() => document.getElementById("book-image-file").click()}>
-          <ImagePlus size={13} className="mr-1" /> Add image
-        </Button>
+      <div className="rounded-md border border-slate-200 bg-white p-2.5 shadow-sm space-y-2" data-testid="text-composer">
+        <Textarea
+          data-testid="composer-text-input"
+          rows={3}
+          className="bg-white text-sm"
+          placeholder={editing ? "Editing the selected text — changes appear live on the page" : "Write your text here, pick a style, then Add to Page…"}
+          value={comp.text}
+          onChange={(e) => setComp({ text: e.target.value })}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={comp.size} onValueChange={(v) => setComp({ size: v })}>
+            <SelectTrigger className="h-8 w-28 text-xs" data-testid="block-size-select"><SelectValue /></SelectTrigger>
+            <SelectContent className="bg-white">
+              <SelectItem value="title">Title</SelectItem>
+              <SelectItem value="heading">Heading</SelectItem>
+              <SelectItem value="body">Body</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={comp.align || "left"} onValueChange={(v) => setComp({ align: v })}>
+            <SelectTrigger className="h-8 w-24 text-xs" data-testid="block-align-select"><SelectValue /></SelectTrigger>
+            <SelectContent className="bg-white">
+              <SelectItem value="left">Left</SelectItem>
+              <SelectItem value="center">Center</SelectItem>
+            </SelectContent>
+          </Select>
+          <input type="color" data-testid="block-color-input" className="h-7 w-9 cursor-pointer rounded border border-slate-200 p-0.5"
+            value={comp.color || "#0F172A"} onChange={(e) => setComp({ color: e.target.value })} />
+          <div className="flex-1" />
+          <Button variant="outline" size="sm" className="text-xs" data-testid="add-image-btn"
+            onClick={() => document.getElementById("book-image-file").click()}>
+            <ImagePlus size={13} className="mr-1" /> Add image
+          </Button>
+          {editing ? (
+            <Button size="sm" variant="outline" className="text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+              data-testid="composer-save-btn" onClick={() => setSel(null)}>
+              <Check size={13} className="mr-1" /> Done
+            </Button>
+          ) : (
+            <Button size="sm" className="text-xs bg-blue-600 hover:bg-blue-700 text-white"
+              data-testid="composer-save-btn" disabled={!draft.text.trim()} onClick={addToPage}>
+              <CornerRightDown size={13} className="mr-1" /> Add to Page
+            </Button>
+          )}
+        </div>
         <input id="book-image-file" data-testid="book-image-file" type="file" accept="image/*" className="hidden"
           onChange={(e) => { if (e.target.files?.[0]) addImage(e.target.files[0]); e.target.value = ""; }} />
-        {selBlock && (
-          <>
-            <span className="mx-1 h-5 w-px bg-slate-200" />
-            {selBlock.kind === "text" && (
-              <>
-                <Select value={selBlock.size} onValueChange={(v) => patch(sel, { size: v })}>
-                  <SelectTrigger className="h-8 w-28 text-xs" data-testid="block-size-select"><SelectValue /></SelectTrigger>
-                  <SelectContent className="bg-white">
-                    <SelectItem value="title">Title</SelectItem>
-                    <SelectItem value="heading">Heading</SelectItem>
-                    <SelectItem value="body">Body</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select value={selBlock.align || "left"} onValueChange={(v) => patch(sel, { align: v })}>
-                  <SelectTrigger className="h-8 w-24 text-xs" data-testid="block-align-select"><SelectValue /></SelectTrigger>
-                  <SelectContent className="bg-white">
-                    <SelectItem value="left">Left</SelectItem>
-                    <SelectItem value="center">Center</SelectItem>
-                  </SelectContent>
-                </Select>
-                <input type="color" data-testid="block-color-input" className="h-7 w-9 cursor-pointer rounded border border-slate-200 p-0.5"
-                  value={selBlock.color || "#0F172A"} onChange={(e) => patch(sel, { color: e.target.value })} />
-              </>
-            )}
-            <div className="flex items-center gap-1.5 w-32">
-              <span className="text-[10px] text-slate-500">W</span>
-              <Slider data-testid="block-width-slider" value={[Math.round((selBlock.w || 0.5) * 100)]} min={10} max={95} step={1}
-                onValueChange={([v]) => {
-                  const w = v / 100;
-                  patch(sel, selBlock.kind === "image" ? { w, h: w * (selBlock.ar || 0.7) * (sw / sh) } : { w });
-                }} />
-            </div>
-            <button className="text-slate-400 hover:text-red-600" data-testid="block-delete-btn"
-              onClick={() => { setBlocks((cur) => cur.filter((b) => b.id !== sel)); setSel(null); }}>
-              <Trash2 size={15} />
-            </button>
-          </>
-        )}
       </div>
-      {selBlock?.kind === "text" && (
-        <Textarea data-testid="block-text-input" rows={2} className="bg-white text-sm" placeholder="Type your text — it appears on the sheet live"
-          value={selBlock.text} onChange={(e) => patch(sel, { text: e.target.value })} />
+
+      {selBlock && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-blue-200 bg-blue-50/50 p-2 shadow-sm" data-testid="selection-toolbar">
+          <span className="text-[11px] font-semibold text-slate-600">{selBlock.kind === "image" ? "Image" : "Text"} selected — drag it, or:</span>
+          <button type="button" className={presetBtn} title="Center horizontally" data-testid="center-h-btn"
+            onClick={() => patch(sel, centerH())}><AlignCenterHorizontal size={15} /></button>
+          <button type="button" className={presetBtn} title="Center vertically" data-testid="center-v-btn"
+            onClick={() => patch(sel, centerV())}><AlignCenterVertical size={15} /></button>
+          <button type="button" className={presetBtn} title="Center on page" data-testid="center-page-btn"
+            onClick={() => patch(sel, { ...centerH(), ...centerV() })}><Crosshair size={15} /></button>
+          <button type="button" className={presetBtn} title="Full width" data-testid="full-width-btn"
+            onClick={() => patch(sel, fullWidth())}><StretchHorizontal size={15} /></button>
+          <div className="flex items-center gap-1.5 w-36">
+            <span className="text-[10px] text-slate-500">W</span>
+            <Slider data-testid="block-width-slider" value={[Math.round((selBlock.w || 0.5) * 100)]} min={10} max={95} step={1}
+              onValueChange={([v]) => {
+                const w = v / 100;
+                patch(sel, selBlock.kind === "image" ? { w, h: w * (selBlock.ar || 0.7) * (sw / sh) } : { w });
+              }} />
+          </div>
+          <div className="flex-1" />
+          <button type="button" className="text-slate-400 hover:text-red-600" title="Delete element" data-testid="block-delete-btn"
+            onClick={() => { setBlocks((cur) => cur.filter((b) => b.id !== sel)); setSel(null); }}>
+            <Trash2 size={15} />
+          </button>
+        </div>
       )}
+
       <div
         ref={sheetRef}
         data-testid="book-sheet"
@@ -137,16 +183,12 @@ function SheetEditor({ blocks, setBlocks, pageSize, font }) {
         onPointerDown={() => setSel(null)}
       >
         {blocks.length === 0 && (
-          <p className="absolute inset-0 flex items-center justify-center text-xs text-slate-300 pointer-events-none">
-            Blank page — add text or an image from the toolbar
+          <p className="absolute inset-0 flex items-center justify-center text-xs text-slate-300 pointer-events-none px-8 text-center">
+            Blank page — write text above and "Add to Page", or add an image
           </p>
         )}
         {blocks.map((b) => {
-          const common = {
-            left: `${b.x * 100}%`,
-            top: `${b.y * 100}%`,
-            width: `${b.w * 100}%`,
-          };
+          const common = { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%` };
           const ring = sel === b.id ? "ring-2 ring-blue-500 ring-offset-1" : "hover:ring-1 hover:ring-blue-300";
           if (b.kind === "image") {
             return (

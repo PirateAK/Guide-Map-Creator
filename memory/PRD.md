@@ -101,6 +101,11 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - DB: new `books` collection {_id,name,page_size,font,front_cover{blocks},back_cover{blocks},pages[{id,type,blocks,project_id}]} — works in Mongo and desktop SQLite
 - NEXT (Full-Circle Part 1, queued in TOMORROW.md): QR code stamping (cover/back/map placement, configurable URL) + .gmcguide digital guide export/import
 
+## Iteration 12b (Jun 2026 — book editor UX, self-tested via UI automation screenshot)
+- Text Composer card above the sheet: write text w/ style tools (size/align/color) first, then "Add to Page" drops it on the sheet ready to drag; selecting an existing text block switches the composer to live-edit mode with a "Done" button
+- Selection toolbar with position presets: Center horizontally / Center vertically / Center on page (measures rendered block height) / Full width, plus width slider + delete
+- data-testids: text-composer, composer-text-input, composer-save-btn, selection-toolbar, center-h-btn, center-v-btn, center-page-btn, full-width-btn
+
 ## Backlog / Future (P1/P2)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
