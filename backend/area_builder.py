@@ -102,15 +102,23 @@ out geom;"""
     return title, rings or None, (s, n, w, e)
 
 
-def build_area(region, mode, query, radius_ft=1320, include_buildings=False):
+def build_area(region, mode, query, radius_ft=1320, include_buildings=False, center=None):
     boundary = None
     title = query
     if mode == "park":
+        if not query:
+            raise AreaError("Park maps need the park's name.")
         title, boundary, (s, n, w, e) = _find_park_boundary(query, region)
     else:
-        g = geocode(f"{query}, {region}") or geocode(query)
-        if not g:
-            raise AreaError(f"Could not find '{query}'. Try an address or landmark plus the city.")
+        if center and center.get("lat") is not None:
+            g = {"lat": float(center["lat"]), "lon": float(center["lon"])}
+            title = query or "Selected Area"
+        else:
+            if not query:
+                raise AreaError("Give a center point (address/landmark) or drop a pin on the map.")
+            g = geocode(f"{query}, {region}") or geocode(query)
+            if not g:
+                raise AreaError(f"Could not find '{query}'. Try an address or landmark plus the city.")
         radius_m = max(100, min(3000, radius_ft * 0.3048))
         dlat = radius_m / M_PER_DEG
         dlon = dlat / max(0.2, math.cos(math.radians(g["lat"])))

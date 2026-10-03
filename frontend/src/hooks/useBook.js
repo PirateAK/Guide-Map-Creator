@@ -5,7 +5,7 @@ import * as api from "../lib/api";
 const newId = () => Math.random().toString(36).slice(2, 10);
 const persisted = (b) => JSON.stringify({
   name: b.name, page_size: b.page_size, font: b.font,
-  front_cover: b.front_cover, back_cover: b.back_cover, pages: b.pages,
+  front_cover: b.front_cover, back_cover: b.back_cover, pages: b.pages, qr: b.qr || {},
 });
 
 export function useBook() {

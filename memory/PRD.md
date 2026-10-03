@@ -106,7 +106,48 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Selection toolbar with position presets: Center horizontally / Center vertically / Center on page (measures rendered block height) / Full width, plus width slider + delete
 - data-testids: text-composer, composer-text-input, composer-save-btn, selection-toolbar, center-h-btn, center-v-btn, center-page-btn, full-width-btn
 
+## Iteration 13 (Jun 2026 — elevation opt-in, self-tested: unit test + screenshot)
+- Offline pre-load: "Include elevation grid" checkbox (default OFF — user request; elevation was the slow, rate-limited phase). Flag stored on region doc (include_elevation), respected by run_preload and Resume; ready card shows "no elevation" when skipped
+- POST /api/regions/preload accepts include_elevation (default false); make_region_doc signature extended
+
+## Iteration 14 (Jun 2026 — MAP PIN PICKER, tested 7/7 backend + 100% frontend, iteration_11.json)
+- "Don't know the landmarks? Drop pins on a map": Leaflet (OSM tiles) picker dialog (MapPickerDialog.jsx)
+  - Strip maps: Start (green) + End (red) pins, draggable, auto-switch after start; mile 0 at start pin; route trimmed start→end (reversal handled); landmark names become optional labels
+  - Area maps (downtown mode): single Center (blue) pin; query optional → title "Selected Area"
+- Backend: BuildRequest start_point/end_point, AreaBuildRequest center (typed Point model → 422 on bad shapes); build_route/build_area accept coordinate pins bypassing geocoding
+- UI: pins-set-badge / area-pin-badge with edit + clear; pins persist through project save/load (both strip & area params)
+- yarn add leaflet@1.9.4; POST /api/geocode reused to center picker on region
+- NOTE: Overpass hosts unreachable from pod this session (tile.openstreetmap.org fine); strip pin logic covered by monkeypatched pytest (tests/test_iteration11.py)
+
+## Iteration 15 (Jun 2026 — EXPLORER MAP + AREA-FIRST UX, tested 5/5 backend + 100% frontend, iteration_12.json)
+- Area Map is now the primary tab (far-left, default on load); tab order: Area / Strip / Guide Book / Offline
+- ExplorerMap.jsx: Area tab's empty state replaced with a full interactive Leaflet map (OSM tiles, geolocation attempt, US fallback) — chips to drop Center/Start/End pins, drag to adjust, Clear
+- Pin transfer: "Use Center for this Area Map" → fills areaForm.center + auto-fills region via NEW POST /api/revgeocode (Nominatim reverse, cached in overpass_client.revgeocode); "Send Start/End to Strip Map" → fills strip form pins + region and switches tab
+- pinIcon/PIN_COLORS exported from MapPickerDialog for reuse
+- Clarified to user: strip builds never required start/end (region + road = full street)
+
+## Iteration 16 (Jun 2026 — MAP VIEW PERSISTENCE + CAPTURE LIBRARY, self-tested via UI automation + curl)
+- Explorer Map holds position/zoom/pins across tab switches: component stays mounted (CSS-hidden on other tabs), module-level `mem` backup, ResizeObserver + invalidateSize on reveal. Fixed leaflet `_leaflet_pos` crash (remove during tile-fade/zoom animation) by never unmounting.
+- "Capture View for Guide Book" (ExplorerMap): POST /api/captures → backend/mapshot.py stitches OSM tiles (threaded), draws start/end/center pins + © attribution, auto-names via revgeocode, stores JPEG data-URL in `captures` collection. GET /api/captures, DELETE /api/captures/{id}.
+- Guide Book composer: "Map capture" button (insert-capture-btn) opens CaptureLibrary.jsx dialog; picking one inserts a normal image block (drag/resize/presets, exports to PDF — verified 7-page export with capture on cover).
+
+## Iteration 17 (Jun 2026 — QR STAMPING + SPONSOR QR BLOCKS + CAPTURE DECORATIONS, self-tested: PDF pixmap renders + UI automation)
+- Capture decorations: optional north arrow (top-right) + US-unit scale bar (bottom-left) on map captures; "N arrow + scale bar" checkbox next to capture button (default on). `decorations` flag on POST /api/captures.
+- Book-level QR stamp (Full-Circle Part 1): per-book `qr` field {url, on_front, on_back, on_maps, corner}. BookPanel "QR code stamp" section with live preview (GET /api/qr.png?url=). Stamped post-render via qr_stamp.py (qrcode + pymupdf insert_image) on front cover / every map page / back cover; page indices tracked in render_book_pdf (print-mode blank not stamped). WYSIWYG corner overlay on cover sheets.
+- Sponsor QR blocks (user's monetization idea): "Add QR" button in page composer → dialog (URL + optional caption + live preview) → draggable/resizable block kind "qr" with rounded frame; caption centered below; "Edit URL / caption" in selection toolbar; renders in PDF via FancyBboxPatch frame + QR imshow in book_render._emit_blocks. Unlimited per page, each with own link.
+
+## Iteration 18 (Jun 2026 — CAPTURE NOTES + SCAN TRACKING + SPONSOR INDEX, self-tested: curl + PDF renders + UI automation)
+- Capture notes: PATCH /api/captures/{id} {name, caption}; CaptureLibrary has search box (filters name+caption) and pencil-edit (rename + caption inline).
+- Scan tracking: track_links collection; POST/GET/PUT/DELETE /api/track-links; GET /api/s/{tid} 302-redirects to target and increments scans (read-then-$set, localstore-safe). "Track scans" toggle in Add QR dialog → QR encodes /api/s/{tid}, block stores target_url + track_id. "QR scan stats" button (BookPanel, both views) opens TrackStats.jsx dialog: scan counts, last scan, copy link, delete. NOTE: tracking links point at the deployed backend URL — desktop .exe prints would need the cloud app deployed for counts to work.
+- Sponsor Index page: new book page type "sponsors" (4th chooser option, Handshake icon). Auto-collects every QR block (covers + pages) into "Our Sponsors" index: QR + caption/host + page ref; book_render._emit_sponsors (max 10 + overflow note). Live WYSIWYG preview in BookCanvas.
+- "Test Road Guide" book retains demo sponsor QRs (Joe's Diner tracked d646adfa, Creek Lodge, Kayak Tours) + sponsors page as feature demo.
+
 ## Backlog / Future (P1/P2)
+### Approved next-session queue (Jun 2026 — see TOMORROW.md for full specs/decisions)
+- P0: Custom QR colors (brand colors + scannability guard)
+- P0: Sponsor invoice sheet (per-sponsor one-page PDF report; needs scan timestamp logging)
+- P0: .gmcguide export/import bundles
+- P0: Creator accounts (BOTH JWT email+password AND Emergent Google sign-in — integration_expert required) + publish-online hosted guide pages (re-confirm scope with user first)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
 - ✅ DONE (Jun 2026): Grade Threshold (configurable steep %, input under Elevation toggle); Project Duplicate (clone button per project row); Places "Check all / Uncheck all" batch buttons; Place Notes Import (OSM opening hours + phone → marker footnote)

@@ -15,6 +15,7 @@ import { AreaMarkerEditor } from "./components/AreaMarkerEditor";
 import { OfflinePanel } from "./components/OfflinePanel";
 import { BookPanel } from "./components/BookPanel";
 import { BookCanvas } from "./components/BookCanvas";
+import { ExplorerMap } from "./components/ExplorerMap";
 import { useBook } from "./hooks/useBook";
 import SharePage from "./pages/SharePage";
 import * as api from "./lib/api";
@@ -51,7 +52,7 @@ export default function App() {
 }
 
 function MapCreator() {
-  const [form, setForm] = useState({ region: "", road_name: "", start_landmark: "", end_landmark: "" });
+  const [form, setForm] = useState({ region: "", road_name: "", start_landmark: "", end_landmark: "", start_point: null, end_point: null });
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [route, setRoute] = useState(null);
   const [markers, setMarkers] = useState([]);
@@ -65,8 +66,8 @@ function MapCreator() {
   const [batchExporting, setBatchExporting] = useState(false);
   const [candidates, setCandidates] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
-  const [mapType, setMapType] = useState("strip");
-  const [areaForm, setAreaForm] = useState({ region: "", mode: "downtown", query: "", radius_ft: 1320, include_buildings: false });
+  const [mapType, setMapType] = useState("area");
+  const [areaForm, setAreaForm] = useState({ region: "", mode: "downtown", query: "", radius_ft: 1320, include_buildings: false, center: null });
   const [areaData, setAreaData] = useState(null);
   const [areaMarkers, setAreaMarkers] = useState([]);
   const [areaBuilding, setAreaBuilding] = useState(false);
@@ -403,9 +404,30 @@ function MapCreator() {
     }
   };
 
-  const doBuildArea = async () => {
-    setAreaBuilding(true);
+  const revRegion = async (lat, lon) => {
     try {
+      const r = await api.revGeocode(lat, lon);
+      return r.region || "";
+    } catch {
+      return "";
+    }
+  };
+
+  const useAreaCenter = async (center) => {
+    const region = await revRegion(center.lat, center.lon);
+    setAreaForm((f) => ({ ...f, center, region: region || f.region || "Pinned location" }));
+    toast.success(region ? `Center pin set — ${region}` : "Center pin set", { description: "Adjust the radius on the left, then hit Build Area Map." });
+  };
+
+  const sendPinsToStrip = async (pins) => {
+    const region = await revRegion(pins.start.lat, pins.start.lon);
+    setForm((f) => ({ ...f, start_point: pins.start, end_point: pins.end || null, region: region || f.region }));
+    setMapType("strip");
+    toast.success(region ? `Pins sent to Strip Map — ${region}` : "Pins sent to Strip Map", { description: "Type the road name on the left, then Build Map." });
+  };
+
+  const doBuildArea = async () => {
+    setAreaBuilding(true);    try {
       const a = await api.buildArea(areaForm);
       setAreaData(a);
       setAreaMarkers([]);
@@ -483,7 +505,7 @@ function MapCreator() {
       const a = await api.getArea(p.area_id);
       setAreaData(a);
       setAreaMarkers(p.markers || []);
-      setAreaForm({ region: p.params?.region || "", mode: p.params?.mode || "downtown", query: p.params?.query || "", radius_ft: p.params?.radius_ft || 1320 });
+      setAreaForm({ region: p.params?.region || "", mode: p.params?.mode || "downtown", query: p.params?.query || "", radius_ft: p.params?.radius_ft || 1320, include_buildings: !!p.params?.include_buildings, center: p.params?.center || null });
       setMapType("area");
       toast.success(`Loaded "${p.name}"`);
     } catch (e) {
@@ -548,16 +570,6 @@ function MapCreator() {
           <div className="flex shrink-0 border-b border-slate-200">
             <button
               type="button"
-              data-testid="tab-strip"
-              onClick={() => setMapType("strip")}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition-colors ${
-                mapType === "strip" ? "bg-white text-blue-700 border-b-2 border-blue-600" : "bg-slate-50 text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              <RouteIcon size={15} /> Strip Map
-            </button>
-            <button
-              type="button"
               data-testid="tab-area"
               onClick={() => setMapType("area")}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition-colors ${
@@ -565,6 +577,16 @@ function MapCreator() {
               }`}
             >
               <MapIcon size={15} /> Area Map
+            </button>
+            <button
+              type="button"
+              data-testid="tab-strip"
+              onClick={() => setMapType("strip")}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition-colors ${
+                mapType === "strip" ? "bg-white text-blue-700 border-b-2 border-blue-600" : "bg-slate-50 text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <RouteIcon size={15} /> Strip Map
             </button>
             <button
               type="button"
@@ -622,6 +644,9 @@ function MapCreator() {
         </aside>
 
         <main className="flex-1 overflow-auto p-4 lg:p-8">
+          <div className={mapType === "area" && !areaData && !areaBuilding ? "h-full" : "hidden"} data-testid="area-empty-state">
+            <ExplorerMap onUseArea={useAreaCenter} onSendToStrip={sendPinsToStrip} />
+          </div>
           {mapType === "book" && <BookCanvas bookState={bookState} projects={projects} />}
           {mapType === "offline" && (
             <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="offline-info-state">
@@ -642,19 +667,6 @@ function MapCreator() {
           )}
           {mapType === "area" && (
             <>
-              {!areaData && !areaBuilding && (
-                <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="area-empty-state">
-                  <div className="h-16 w-16 rounded-full bg-white border border-slate-200 flex items-center justify-center text-blue-600 shadow-sm">
-                    <MapIcon size={28} />
-                  </div>
-                  <div>
-                    <h2 className="font-heading text-lg font-bold text-slate-800">No area map yet</h2>
-                    <p className="text-sm text-slate-500 max-w-sm mt-1">
-                      Pick Downtown or Park mode on the left, enter a region and a center point or park name, and build a top-down detail map.
-                    </p>
-                  </div>
-                </div>
-              )}
               {areaBuilding && !areaData && (
                 <div className="h-full flex flex-col items-center justify-center gap-3 text-slate-500" data-testid="area-building-state">
                   <Loader2 className="h-7 w-7 animate-spin text-blue-600" />

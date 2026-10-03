@@ -16,6 +16,7 @@ export const OfflinePanel = () => {
   const [regions, setRegions] = useState([]);
   const [starting, setStarting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [withElevation, setWithElevation] = useState(false);
   const timerRef = useRef(null);
 
   const refresh = async () => {
@@ -55,7 +56,7 @@ export const OfflinePanel = () => {
   const onStart = async () => {
     setStarting(true);
     try {
-      await preloadRegion(place.trim(), effRadius);
+      await preloadRegion(place.trim(), effRadius, withElevation);
       toast.info("Pre-load started", { description: "Downloading roads, places, buildings and elevation in the background — you can pause any time." });
       setPlace("");
       await refresh();
@@ -170,6 +171,14 @@ export const OfflinePanel = () => {
           </div>
           {effRadius > 15 && <p className="text-[11px] text-amber-600">Large radius — pre-load may take 10+ minutes and use more disk.</p>}
         </div>
+        <label className="flex items-start gap-2 cursor-pointer select-none" data-testid="preload-elevation-label">
+          <input type="checkbox" data-testid="preload-elevation-checkbox" className="mt-0.5 h-4 w-4 accent-blue-600 cursor-pointer"
+            checked={withElevation} onChange={(e) => setWithElevation(e.target.checked)} />
+          <span className="text-xs text-slate-600">
+            Include elevation grid
+            <span className="block text-[11px] text-slate-400">Powers offline elevation profiles on strip maps — but it's the slowest part of the download and often rate-limited. Leave off for faster downloads.</span>
+          </span>
+        </label>
         <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" data-testid="preload-start-btn"
           disabled={starting || !place.trim() || !effRadius || effRadius <= 0} onClick={onStart}>
           {starting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <HardDriveDownload className="mr-2 h-4 w-4" />}
@@ -233,7 +242,7 @@ export const OfflinePanel = () => {
             )}
             {r.status === "ready" && (
               <p className="text-[11px] text-slate-500">
-                {r.size_mb} MB · {r.counts.roads || 0} roads · {r.counts.places || 0} places · {r.counts.buildings || 0} buildings · {r.counts.elevation_samples || 0} elev pts
+                {r.size_mb} MB · {r.counts.roads || 0} roads · {r.counts.places || 0} places · {r.counts.buildings || 0} buildings · {r.counts.elevation_samples ? `${r.counts.elevation_samples} elev pts` : "no elevation"}
               </p>
             )}
             {r.status === "error" && (

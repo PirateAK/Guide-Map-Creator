@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="7" time="2.083" timestamp="2026-10-03T20:39:59.072758+00:00" hostname="agent-env-692baee4-44b9-40a3-bd1f-f7b44e8a728c"><testcase classname="tests.test_iteration12.TestRegression" name="test_health" time="0.004"><failure message="assert 404 == 200&#10; +  where 404 = &lt;Response [404]&gt;.status_code">backend/tests/test_iteration12.py:48: in test_health
+    assert r.status_code == 200
+E   assert 404 == 200
+E    +  where 404 = &lt;Response [404]&gt;.status_code</failure></testcase><testcase classname="tests.test_iteration12.TestRevGeocode" name="test_ketchikan_point" time="0.013" /><testcase classname="tests.test_iteration12.TestRevGeocode" name="test_cache_speedup" time="0.002" /><testcase classname="tests.test_iteration12.TestRevGeocode" name="test_invalid_body_422" time="0.002" /><testcase classname="tests.test_iteration12.TestRevGeocode" name="test_missing_fields_422" time="0.002" /><testcase classname="tests.test_iteration12.TestRegression" name="test_demo_project_exists" time="0.002"><failure message="AssertionError: {&quot;detail&quot;:&quot;Method Not Allowed&quot;}&#10;assert 405 == 200&#10; +  where 405 = &lt;Response [405]&gt;.status_code">backend/tests/test_iteration12.py:52: in test_demo_project_exists
+    assert r.status_code == 200, r.text
+E   AssertionError: {"detail":"Method Not Allowed"}
+E   assert 405 == 200
+E    +  where 405 = &lt;Response [405]&gt;.status_code</failure></testcase><testcase classname="tests.test_iteration12.TestRevGeocode" name="test_ocean_point_graceful" time="1.581" /></testsuite></testsuites>

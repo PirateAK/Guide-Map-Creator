@@ -13,12 +13,13 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 from fastapi import FastAPI, APIRouter, HTTPException, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.cors import CORSMiddleware
 
 from geometry import cumulative_miles, project_point
 from map_layout import build_page, compute_pages
-from overpass_client import geocode
+from overpass_client import geocode, revgeocode
 from pdf_render import render_book, render_pdf
 from book_render import render_book_pdf
 from places import find_places, find_places_in_area
@@ -69,12 +70,19 @@ class Settings(BaseModel):
     toggles: Toggles = Toggles()
 
 
+class Point(BaseModel):
+    lat: float
+    lon: float
+
+
 class BuildRequest(BaseModel):
     region: str
     road_name: str
     start_landmark: Optional[str] = None
     end_landmark: Optional[str] = None
     chain_index: Optional[int] = None
+    start_point: Optional[Point] = None
+    end_point: Optional[Point] = None
 
 
 class Marker(BaseModel):
@@ -132,7 +140,9 @@ def routes_build(req: BuildRequest):
         route = build_route(req.region.strip(), req.road_name.strip(),
                             (req.start_landmark or "").strip() or None,
                             (req.end_landmark or "").strip() or None,
-                            req.chain_index)
+                            req.chain_index,
+                            req.start_point.model_dump() if req.start_point else None,
+                            req.end_point.model_dump() if req.end_point else None)
     except BuildError as e:
         raise HTTPException(status_code=422, detail=e.message)
     except RuntimeError as e:
@@ -200,6 +210,17 @@ def geocode_endpoint(req: GeocodeRequest):
     return result
 
 
+@api.post("/revgeocode")
+def revgeocode_endpoint(req: Point):
+    try:
+        result = revgeocode(req.lat, req.lon)
+    except Exception:
+        result = None
+    if not result:
+        raise HTTPException(status_code=404, detail="Could not identify that location.")
+    return result
+
+
 def _route_insets(route_doc, settings):
     out = []
     pl = route_doc.get("polyline") or []
@@ -239,6 +260,7 @@ def pages_endpoint(req: PagesRequest):
 class PreloadRequest(BaseModel):
     place: str
     radius_miles: float = 5
+    include_elevation: bool = False
 
 
 @api.post("/regions/preload")
@@ -249,7 +271,8 @@ def regions_preload(req: PreloadRequest):
         raise HTTPException(status_code=422, detail=f"Could not find '{req.place}'. Try 'City, State'.")
     rid = str(uuid.uuid4())
     name = (g.get("display_name") or req.place).split(",")[0]
-    doc = region_cache.make_region_doc(rid, f"{name} ({radius:g} mi)", g["lat"], g["lon"], radius, req.place)
+    doc = region_cache.make_region_doc(rid, f"{name} ({radius:g} mi)", g["lat"], g["lon"], radius, req.place,
+                                       include_elevation=req.include_elevation)
     db.regions.replace_one({"_id": rid}, doc, upsert=True)
     region_cache.start_preload(rid)
     return {"id": rid, "name": doc["name"], "status": "loading"}
@@ -361,9 +384,10 @@ def demo_seed():
 class AreaBuildRequest(BaseModel):
     region: str
     mode: str = "downtown"
-    query: str
+    query: str = ""
     radius_ft: int = 1320
     include_buildings: bool = False
+    center: Optional[Point] = None
 
 
 class AreaMarker(BaseModel):
@@ -389,7 +413,8 @@ class LocateRequest(BaseModel):
 @api.post("/areas/build")
 def areas_build(req: AreaBuildRequest):
     try:
-        area = build_area(req.region.strip(), req.mode, req.query.strip(), req.radius_ft, req.include_buildings)
+        area = build_area(req.region.strip(), req.mode, req.query.strip(), req.radius_ft, req.include_buildings,
+                          req.center.model_dump() if req.center else None)
     except AreaError as e:
         raise HTTPException(status_code=422, detail=e.message)
     except RuntimeError as e:
@@ -648,6 +673,7 @@ class BookSave(BaseModel):
     front_cover: dict = {"blocks": []}
     back_cover: dict = {"blocks": []}
     pages: List[BookPageModel] = []
+    qr: dict = {}
 
 
 class BookExportRequest(BaseModel):
@@ -727,6 +753,8 @@ def export_book(bid: str, req: BookExportRequest):
                                   "markers": p.get("markers", [])})
                 else:
                     items.append({"kind": "missing"})
+        elif page.get("type") == "sponsors":
+            items.append({"kind": "sponsors"})
         else:
             items.append({"kind": "blocks", "blocks": page.get("blocks", [])})
     pdf_bytes = render_book_pdf(book, items, req.mode)
@@ -775,6 +803,121 @@ def list_projects():
 def delete_project(pid: str):
     db.projects.delete_one({"_id": pid})
     return {"ok": True}
+
+
+class CaptureRequest(BaseModel):
+    center: Point
+    zoom: float
+    width: int = 1200
+    height: int = 800
+    pins: dict = {}
+    decorations: bool = True
+
+
+@api.get("/qr.png")
+def qr_preview(url: str):
+    from qr_stamp import qr_png_bytes
+    return Response(content=qr_png_bytes(url), media_type="image/png")
+
+
+@api.post("/captures")
+def create_capture(req: CaptureRequest):
+    from mapshot import render_mapshot
+    try:
+        data_url, w, h = render_mapshot(req.center.lat, req.center.lon, req.zoom, req.width, req.height, req.pins, req.decorations)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not capture the map view: {e}")
+    name = "Map view"
+    try:
+        r = revgeocode(req.center.lat, req.center.lon)
+        if r and r.get("region"):
+            name = r["region"]
+    except Exception:
+        pass
+    cid = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"_id": cid, "name": name, "data": data_url, "ar": round(h / w, 4),
+           "width": w, "height": h, "created_at": now}
+    db.captures.insert_one(doc)
+    return {"id": cid, **{k: v for k, v in doc.items() if k != "_id"}}
+
+
+@api.get("/captures")
+def list_captures():
+    out = []
+    for d in db.captures.find().sort("created_at", -1).limit(50):
+        out.append({"id": d["_id"], "name": d.get("name", "Map view"), "data": d.get("data"),
+                    "caption": d.get("caption", ""),
+                    "ar": d.get("ar", 0.67), "created_at": d.get("created_at")})
+    return out
+
+
+class CaptureUpdate(BaseModel):
+    name: str = ""
+    caption: str = ""
+
+
+@api.patch("/captures/{cid}")
+def update_capture(cid: str, req: CaptureUpdate):
+    res = db.captures.update_one({"_id": cid}, {"$set": {"name": req.name.strip() or "Map view",
+                                                         "caption": req.caption.strip()}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Capture not found")
+    return {"ok": True}
+
+
+@api.delete("/captures/{cid}")
+def delete_capture(cid: str):
+    db.captures.delete_one({"_id": cid})
+    return {"ok": True}
+
+
+class TrackLinkSave(BaseModel):
+    url: str
+    label: str = ""
+
+
+@api.post("/track-links")
+def create_track_link(req: TrackLinkSave):
+    tid = str(uuid.uuid4())[:8]
+    doc = {"_id": tid, "url": req.url.strip(), "label": req.label.strip(),
+           "scans": 0, "last_scan": None, "created_at": datetime.now(timezone.utc).isoformat()}
+    db.track_links.insert_one(doc)
+    return {"id": tid, **{k: v for k, v in doc.items() if k != "_id"}}
+
+
+@api.put("/track-links/{tid}")
+def update_track_link(tid: str, req: TrackLinkSave):
+    res = db.track_links.update_one({"_id": tid}, {"$set": {"url": req.url.strip(), "label": req.label.strip()}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Tracking link not found")
+    return {"id": tid, "ok": True}
+
+
+@api.get("/track-links")
+def list_track_links():
+    out = []
+    for d in db.track_links.find().sort("created_at", -1).limit(200):
+        out.append({"id": d["_id"], "url": d.get("url"), "label": d.get("label", ""),
+                    "scans": d.get("scans", 0), "last_scan": d.get("last_scan"),
+                    "created_at": d.get("created_at")})
+    return out
+
+
+@api.delete("/track-links/{tid}")
+def delete_track_link(tid: str):
+    db.track_links.delete_one({"_id": tid})
+    return {"ok": True}
+
+
+@api.get("/s/{tid}")
+def scan_redirect(tid: str):
+    doc = db.track_links.find_one({"_id": tid})
+    if not doc:
+        raise HTTPException(status_code=404, detail="This link is no longer active")
+    db.track_links.update_one({"_id": tid}, {"$set": {"scans": doc.get("scans", 0) + 1,
+                                                      "last_scan": datetime.now(timezone.utc).isoformat()}})
+    return RedirectResponse(url=doc["url"], status_code=302)
 
 
 app.include_router(api)

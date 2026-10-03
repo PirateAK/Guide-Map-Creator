@@ -4,7 +4,9 @@ import { Label } from "./ui/label";
 import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Separator } from "./ui/separator";
-import { BookOpen, Loader2, Plus, Trash2, Download, Printer, ArrowLeft, FileText, Map as MapIcon, BookCopy } from "lucide-react";
+import { BookOpen, Loader2, Plus, Trash2, Download, Printer, ArrowLeft, FileText, Map as MapIcon, BookCopy, QrCode, Handshake, BarChart3 } from "lucide-react";
+import { qrPngUrl } from "../lib/api";
+import { TrackStatsDialog } from "./TrackStats";
 
 const SIZE_LABELS = { book: "Guide book 6 × 9", letter: "Letter 8.5 × 11" };
 
@@ -13,6 +15,7 @@ export const BookPanel = ({ bookState }) => {
   const [name, setName] = useState("");
   const [size, setSize] = useState("book");
   const [font, setFont] = useState("serif");
+  const [statsOpen, setStatsOpen] = useState(false);
 
   if (!book) {
     return (
@@ -62,11 +65,24 @@ export const BookPanel = ({ bookState }) => {
             </div>
           ))}
         </div>
+        <Button variant="outline" className="w-full border-slate-300 text-slate-700" data-testid="scan-stats-btn"
+          onClick={() => setStatsOpen(true)}>
+          <BarChart3 className="mr-2 h-4 w-4 text-blue-600" /> QR scan stats
+        </Button>
+        <TrackStatsDialog open={statsOpen} onClose={() => setStatsOpen(false)} />
       </div>
     );
   }
 
   const posTest = (c) => (choosing ? false : cursor === c);
+  const qr = book.qr || {};
+  const setQr = (fields) => setBook({ ...book, qr: { ...qr, ...fields } });
+  const qrCheck = (key, label, testid) => (
+    <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none" data-testid={testid}>
+      <input type="checkbox" className="accent-blue-600" checked={!!qr[key]} onChange={(e) => setQr({ [key]: e.target.checked })} />
+      {label}
+    </label>
+  );
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-white p-5 space-y-4" data-testid="book-panel-open">
       <button className="text-xs text-slate-500 hover:text-blue-700 flex items-center gap-1 self-start" data-testid="book-close-btn" onClick={close}>
@@ -87,9 +103,9 @@ export const BookPanel = ({ bookState }) => {
         {book.pages.map((p, i) => (
           <div key={p.id} className={`flex items-center rounded-md border px-2.5 py-1.5 text-sm ${posTest(i) ? "border-blue-400 bg-blue-50" : "border-slate-200 hover:border-slate-300"}`} data-testid={`book-page-row-${i}`}>
             <button className="flex-1 text-left flex items-center gap-1.5 text-slate-700" data-testid={`book-goto-page-${i}`} onClick={() => goto(i)}>
-              {p.type === "map" ? <MapIcon size={13} className="text-emerald-600" /> : <FileText size={13} className="text-slate-400" />}
+              {p.type === "map" ? <MapIcon size={13} className="text-emerald-600" /> : p.type === "sponsors" ? <Handshake size={13} className="text-blue-600" /> : <FileText size={13} className="text-slate-400" />}
               Page {i + 1}
-              <span className="text-[10px] rounded-full bg-slate-100 px-1.5 text-slate-500">{p.type === "map" ? "map" : "text"}</span>
+              <span className="text-[10px] rounded-full bg-slate-100 px-1.5 text-slate-500">{p.type === "map" ? "map" : p.type === "sponsors" ? "sponsors" : "text"}</span>
             </button>
             <button className="text-slate-400 hover:text-red-600" data-testid={`book-page-delete-${i}`} onClick={() => deletePage(i)}>
               <Trash2 size={13} />
@@ -106,6 +122,37 @@ export const BookPanel = ({ bookState }) => {
         </button>
       </div>
       <Separator />
+      <div className="space-y-2" data-testid="qr-section">
+        <Label className="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+          <QrCode size={14} className="text-blue-600" /> QR code stamp
+        </Label>
+        <Input data-testid="qr-url-input" placeholder="https://link-to-your-digital-guide.com"
+          value={qr.url || ""} onChange={(e) => setQr({ url: e.target.value })} />
+        {(qr.url || "").trim() && (
+          <>
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {qrCheck("on_front", "Front cover", "qr-on-front")}
+              {qrCheck("on_back", "Back cover", "qr-on-back")}
+              {qrCheck("on_maps", "Every map page", "qr-on-maps")}
+            </div>
+            <div className="flex items-center gap-2">
+              <Select value={qr.corner || "br"} onValueChange={(v) => setQr({ corner: v })}>
+                <SelectTrigger className="h-8 text-xs flex-1" data-testid="qr-corner-select"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-white">
+                  <SelectItem value="br">Bottom-right corner</SelectItem>
+                  <SelectItem value="bl">Bottom-left corner</SelectItem>
+                  <SelectItem value="tr">Top-right corner</SelectItem>
+                  <SelectItem value="tl">Top-left corner</SelectItem>
+                </SelectContent>
+              </Select>
+              <img src={qrPngUrl(qr.url.trim())} alt="QR preview" data-testid="qr-preview-img"
+                className="h-12 w-12 rounded border border-slate-200" />
+            </div>
+          </>
+        )}
+        <p className="text-[11px] text-slate-400">Buyers scan it to reach your digital guide — stamped onto the chosen pages at export.</p>
+      </div>
+      <Separator />
       <div className="space-y-2">
         <Button className="w-full bg-red-600 hover:bg-red-700 text-white" data-testid="book-export-digital"
           disabled={!!exporting} onClick={() => exportBook("digital")}>
@@ -118,7 +165,12 @@ export const BookPanel = ({ bookState }) => {
           Export print-ready PDF
         </Button>
         <p className="text-[11px] text-slate-400">Print-ready pads interior pages so the back cover lands on the back — hand it straight to your local printer.</p>
+        <Button variant="outline" className="w-full border-slate-300 text-slate-700" data-testid="scan-stats-btn-open"
+          onClick={() => setStatsOpen(true)}>
+          <BarChart3 className="mr-2 h-4 w-4 text-blue-600" /> QR scan stats
+        </Button>
       </div>
+      <TrackStatsDialog open={statsOpen} onClose={() => setStatsOpen(false)} />
     </div>
   );
 };

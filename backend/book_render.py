@@ -45,7 +45,35 @@ def _emit_blocks(pdf, blocks, figsize):
             w = float(b.get("w", 0.8))
         except (TypeError, ValueError):
             continue
-        if b.get("kind") == "image" and b.get("data"):
+        if b.get("kind") == "qr" and (b.get("url") or "").strip():
+            try:
+                from PIL import Image
+                from matplotlib.patches import FancyBboxPatch
+                from qr_stamp import qr_png_bytes
+                qr_img = Image.open(io.BytesIO(qr_png_bytes(b["url"].strip())))
+                figw, figh = figsize
+                qr_h = w * figw / figh
+                caption = (b.get("caption") or "").strip()
+                cap_fs = 7.5
+                cap_h = 0.0
+                cap_text = ""
+                if caption:
+                    cap_text = _wrap(caption, w, figw, cap_fs)
+                    cap_h = (cap_text.count("\n") + 1) * cap_fs * 1.3 / (figh * 72)
+                pad_x = 0.018 * (6.0 / figw)
+                pad_y = pad_x * figw / figh
+                top = 1 - y
+                ax.add_patch(FancyBboxPatch(
+                    (x - pad_x, top - qr_h - cap_h - pad_y), w + 2 * pad_x, qr_h + cap_h + 2 * pad_y,
+                    boxstyle="round,pad=0.004", facecolor="white", edgecolor="#CBD5E1",
+                    linewidth=0.8, zorder=1, mutation_aspect=figw / figh))
+                ax.imshow(qr_img, extent=(x, x + w, top - qr_h, top), aspect="auto", zorder=2)
+                if cap_text:
+                    ax.text(x + w / 2, top - qr_h - 0.003, cap_text, fontsize=cap_fs, color="#475569",
+                            ha="center", va="top", linespacing=1.25, zorder=2)
+            except Exception:
+                continue
+        elif b.get("kind") == "image" and b.get("data"):
             try:
                 from PIL import Image
                 raw = base64.b64decode(b["data"].split(",", 1)[1])
@@ -73,18 +101,81 @@ def _blank(pdf, figsize):
     plt.close(fig)
 
 
+def _sponsor_entries(book):
+    out = []
+
+    def scan(blocks, label):
+        for b in blocks or []:
+            if b.get("kind") == "qr" and (b.get("url") or "").strip():
+                out.append({"url": b["url"].strip(), "caption": (b.get("caption") or "").strip(),
+                            "target": (b.get("target_url") or b.get("url")).strip(), "page": label})
+    scan((book.get("front_cover") or {}).get("blocks"), "Cover")
+    for i, p in enumerate(book.get("pages", [])):
+        scan(p.get("blocks"), f"Page {i + 1}")
+    scan((book.get("back_cover") or {}).get("blocks"), "Back cover")
+    return out
+
+
+def _emit_sponsors(pdf, book, figsize):
+    from urllib.parse import urlparse
+    from PIL import Image
+    from qr_stamp import qr_png_bytes
+    figw, figh = figsize
+    fig = plt.figure(figsize=figsize)
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+    ax.set_autoscale_on(False)
+    ax.text(0.5, 0.93, "Our Sponsors", fontsize=20, fontweight="bold", ha="center", va="top", color="#0F172A")
+    ax.text(0.5, 0.885, "Scan a code to visit — they help keep this guide going.",
+            fontsize=8.5, ha="center", va="top", color="#64748B")
+    entries = _sponsor_entries(book)
+    if not entries:
+        ax.text(0.5, 0.5, "No sponsor QR codes in this book yet.", fontsize=10, ha="center", color="#94A3B8")
+    else:
+        shown = entries[:10]
+        row_h = min(0.125, 0.74 / len(shown))
+        qh = row_h * 0.72
+        qw = qh * figh / figw
+        top0 = 0.84
+        for i, e in enumerate(shown):
+            y_top = top0 - i * row_h
+            try:
+                img = Image.open(io.BytesIO(qr_png_bytes(e["url"])))
+                ax.imshow(img, extent=(0.08, 0.08 + qw, y_top - qh, y_top), aspect="auto", zorder=2)
+            except Exception:
+                pass
+            host = urlparse(e["target"]).netloc or e["target"]
+            tx = 0.08 + qw + 0.035
+            ax.text(tx, y_top - 0.1 * qh, e["caption"] or host, fontsize=10.5, ha="left", va="top",
+                    color="#0F172A", fontweight="bold")
+            ax.text(tx, y_top - 0.5 * qh, f"{host}   ·   {e['page']}", fontsize=7.5, ha="left", va="top",
+                    color="#64748B")
+            ax.plot([0.08, 0.92], [y_top - row_h * 0.88] * 2, color="#E2E8F0", linewidth=0.6, zorder=1)
+        if len(entries) > 10:
+            ax.text(0.5, 0.055, f"+ {len(entries) - 10} more sponsor code(s) throughout the book",
+                    fontsize=7.5, ha="center", color="#94A3B8")
+    pdf.savefig(fig)
+    plt.close(fig)
+
+
 def render_book_pdf(book, items, mode="digital"):
     """items: resolved pages [{kind: 'blocks'|'strip'|'area'|'missing', ...}]."""
     size = PAGE_SIZES.get(book.get("page_size", "book"), PAGE_SIZES["book"])
     figsize = size
     fam = FONT_FAMILIES.get(book.get("font"), "DejaVu Sans")
     buf = io.BytesIO()
+    map_pages = []
     with plt.rc_context({"font.family": fam}), PdfPages(buf) as raw:
         pdf = _CountingPdf(raw)
         _emit_blocks(pdf, (book.get("front_cover") or {}).get("blocks"), figsize)
         for it in items:
+            n0 = pdf.n
             if it["kind"] == "blocks":
                 _emit_blocks(pdf, it["blocks"], figsize)
+            elif it["kind"] == "sponsors":
+                _emit_sponsors(pdf, book, figsize)
             elif it["kind"] == "area":
                 emit_area_page(pdf, it["area"], it["settings"], it["markers"])
             elif it["kind"] == "strip":
@@ -94,8 +185,25 @@ def render_book_pdf(book, items, mode="digital"):
                                     "align": "center", "color": "#B45309",
                                     "text": "This map page refers to a saved project that no longer exists."}],
                              figsize)
+            if it["kind"] in ("area", "strip"):
+                map_pages.extend(range(n0, pdf.n))
         if mode == "print" and (pdf.n + 1) % 2 == 1:
             _blank(pdf, figsize)
+        back_idx = pdf.n
         _emit_blocks(pdf, (book.get("back_cover") or {}).get("blocks"), figsize)
     buf.seek(0)
-    return buf.read()
+    data = buf.read()
+    qr = book.get("qr") or {}
+    url = (qr.get("url") or "").strip()
+    if url:
+        targets = []
+        if qr.get("on_front"):
+            targets.append(0)
+        if qr.get("on_maps"):
+            targets.extend(map_pages)
+        if qr.get("on_back"):
+            targets.append(back_idx)
+        if targets:
+            from qr_stamp import stamp_qr
+            data = stamp_qr(data, url, targets, qr.get("corner", "br"))
+    return data

@@ -342,7 +342,8 @@ out body geom;"""
     return features
 
 
-def build_route(region, road_name, start_landmark=None, end_landmark=None, chain_index=None):
+def build_route(region, road_name, start_landmark=None, end_landmark=None, chain_index=None,
+                start_point=None, end_point=None):
     warnings = []
     g_region = geocode(f"{region}, USA") or geocode(region)
     if not g_region:
@@ -410,9 +411,14 @@ def build_route(region, road_name, start_landmark=None, end_landmark=None, chain
         raise BuildError("Road geometry too short to render.")
     cum = cumulative_miles(pts)
 
-    # zero point from start landmark
+    # zero point from start pin or landmark
     zero_mile, zero_label = 0.0, None
-    if start_landmark:
+    if start_point and start_point.get("lat") is not None:
+        zero_mile, off, _ = project_point(pts, cum, (float(start_point["lat"]), float(start_point["lon"])))
+        zero_label = start_landmark or "Start pin"
+        if off > 1.5:
+            warnings.append(f"Start pin is {off:.1f} mi off the route; snapped to nearest point.")
+    elif start_landmark:
         g = geocode(f"{start_landmark}, {region}") or geocode(start_landmark)
         if not g:
             raise BuildError(f"Could not geocode start landmark '{start_landmark}'.")
@@ -422,22 +428,26 @@ def build_route(region, road_name, start_landmark=None, end_landmark=None, chain
             warnings.append(f"Start landmark '{start_landmark}' is {off:.1f} mi off the route; snapped to nearest point.")
 
     end_mile = None
-    if end_landmark:
+    if end_point and end_point.get("lat") is not None:
+        end_mile, off2, _ = project_point(pts, cum, (float(end_point["lat"]), float(end_point["lon"])))
+        if off2 > 1.5:
+            warnings.append(f"End pin is {off2:.1f} mi off the route; snapped to nearest point.")
+    elif end_landmark:
         g2 = geocode(f"{end_landmark}, {region}") or geocode(end_landmark)
         if not g2:
             raise BuildError(f"Could not geocode end landmark '{end_landmark}'.")
         end_mile, off2, _ = project_point(pts, cum, (g2["lat"], g2["lon"]))
         if off2 > 1.5:
             warnings.append(f"End landmark '{end_landmark}' is {off2:.1f} mi off the route; snapped to nearest point.")
-        if end_mile < zero_mile:
-            pts = pts[::-1]
-            node_ids = node_ids[::-1]
-            total = cum[-1]
-            cum = cumulative_miles(pts)
-            n = len(pts)
-            spans = [(n - 1 - e, n - 1 - s, t) for (s, e, t) in spans][::-1]
-            zero_mile = total - zero_mile
-            end_mile = total - end_mile
+    if end_mile is not None and end_mile < zero_mile:
+        pts = pts[::-1]
+        node_ids = node_ids[::-1]
+        total = cum[-1]
+        cum = cumulative_miles(pts)
+        n = len(pts)
+        spans = [(n - 1 - e, n - 1 - s, t) for (s, e, t) in spans][::-1]
+        zero_mile = total - zero_mile
+        end_mile = total - end_mile
 
     route_names = {w["tags"].get("name", "").lower() for w in ways if w["tags"].get("name")}
     corridor_bb = (min(p[0] for p in pts) - 0.02, min(p[1] for p in pts) - 0.03,
@@ -503,7 +513,7 @@ def build_route(region, road_name, start_landmark=None, end_landmark=None, chain
         "query_road_name": road_name,
         "region": region,
         "zero_label": zero_label or "Start",
-        "end_label": end_landmark,
+        "end_label": end_landmark or ("End pin" if end_point else None),
         "min_mile": round(min_mile, 3),
         "max_mile": round(max_mile, 3),
         "total_miles": round(max_mile - min_mile, 2),

@@ -5,6 +5,7 @@ const API = `${process.env.REACT_APP_BACKEND_URL || ""}/api`;
 export const buildRoute = (payload) => axios.post(`${API}/routes/build`, payload).then((r) => r.data);
 export const fetchPages = (payload) => axios.post(`${API}/pages`, payload).then((r) => r.data);
 export const geocodePlace = (query, region) => axios.post(`${API}/geocode`, { query, region }).then((r) => r.data);
+export const revGeocode = (lat, lon) => axios.post(`${API}/revgeocode`, { lat, lon }).then((r) => r.data);
 export const projectPoint = (routeId, lat, lon) =>
   axios.post(`${API}/routes/${routeId}/project`, { lat, lon }).then((r) => r.data);
 export const exportPdf = (payload) =>
@@ -30,8 +31,8 @@ export const locateArea = (id, query) => axios.post(`${API}/areas/${id}/locate`,
 export const exportAreaPdf = (payload) =>
   axios.post(`${API}/export/area-pdf`, payload, { responseType: "blob" }).then((r) => r.data);
 export const areaPlaces = (id, group) => axios.post(`${API}/areas/${id}/places`, { group }).then((r) => r.data);
-export const preloadRegion = (place, radiusMiles) =>
-  axios.post(`${API}/regions/preload`, { place, radius_miles: radiusMiles }).then((r) => r.data);
+export const preloadRegion = (place, radiusMiles, includeElevation) =>
+  axios.post(`${API}/regions/preload`, { place, radius_miles: radiusMiles, include_elevation: includeElevation }).then((r) => r.data);
 export const listRegions = () => axios.get(`${API}/regions`).then((r) => r.data);
 export const deleteRegion = (id) => axios.delete(`${API}/regions/${id}`).then((r) => r.data);
 export const pauseRegion = (id) => axios.post(`${API}/regions/${id}/pause`).then((r) => r.data);
@@ -47,3 +48,13 @@ export const updateBook = (id, payload) => axios.put(`${API}/books/${id}`, paylo
 export const deleteBook = (id) => axios.delete(`${API}/books/${id}`).then((r) => r.data);
 export const exportBook = (id, mode) =>
   axios.post(`${API}/books/${id}/export`, { mode }, { responseType: "blob" }).then((r) => r.data);
+export const captureView = (payload) => axios.post(`${API}/captures`, payload, { timeout: 90000 }).then((r) => r.data);
+export const listCaptures = () => axios.get(`${API}/captures`).then((r) => r.data);
+export const deleteCapture = (id) => axios.delete(`${API}/captures/${id}`).then((r) => r.data);
+export const updateCapture = (id, payload) => axios.patch(`${API}/captures/${id}`, payload).then((r) => r.data);
+export const qrPngUrl = (url) => `${API}/qr.png?url=${encodeURIComponent(url)}`;
+export const createTrackLink = (payload) => axios.post(`${API}/track-links`, payload).then((r) => r.data);
+export const updateTrackLink = (id, payload) => axios.put(`${API}/track-links/${id}`, payload).then((r) => r.data);
+export const listTrackLinks = () => axios.get(`${API}/track-links`).then((r) => r.data);
+export const deleteTrackLink = (id) => axios.delete(`${API}/track-links/${id}`).then((r) => r.data);
+export const scanUrl = (id) => `${API}/s/${id}`;
