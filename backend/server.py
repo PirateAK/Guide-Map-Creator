@@ -20,6 +20,7 @@ from geometry import cumulative_miles, project_point
 from map_layout import build_page, compute_pages
 from overpass_client import geocode
 from pdf_render import render_book, render_pdf
+from book_render import render_book_pdf
 from places import find_places, find_places_in_area
 from area_builder import AreaError, build_area, locate_in_area
 from area_render import render_area_pdf
@@ -631,6 +632,108 @@ def get_shared(token: str):
     return {"type": "strip", "name": p["name"], "settings": settings, "road_name": doc["road_name"],
             "region": doc["region"], "zero_label": doc["zero_label"],
             "total_miles": doc["total_miles"], "pages": out}
+
+
+class BookPageModel(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4())[:8])
+    type: str = "text"
+    blocks: List[dict] = []
+    project_id: Optional[str] = None
+
+
+class BookSave(BaseModel):
+    name: str
+    page_size: str = "book"
+    font: str = "sans"
+    front_cover: dict = {"blocks": []}
+    back_cover: dict = {"blocks": []}
+    pages: List[BookPageModel] = []
+
+
+class BookExportRequest(BaseModel):
+    mode: str = "digital"
+
+
+def _get_book(bid):
+    doc = db.books.find_one({"_id": bid})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return doc
+
+
+@api.get("/books")
+def list_books():
+    out = []
+    for d in db.books.find().sort("updated_at", -1).limit(100):
+        out.append({"id": d["_id"], "name": d["name"], "page_size": d.get("page_size", "book"),
+                    "font": d.get("font", "sans"), "n_pages": len(d.get("pages", [])),
+                    "updated_at": d.get("updated_at")})
+    return out
+
+
+@api.post("/books")
+def create_book(req: BookSave):
+    bid = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"_id": bid, **req.model_dump(), "created_at": now, "updated_at": now}
+    db.books.insert_one(doc)
+    return {"id": bid, **{k: v for k, v in doc.items() if k != "_id"}}
+
+
+@api.get("/books/{bid}")
+def get_book(bid: str):
+    doc = _get_book(bid)
+    return {"id": bid, **{k: v for k, v in doc.items() if k != "_id"}}
+
+
+@api.put("/books/{bid}")
+def update_book(bid: str, req: BookSave):
+    fields = {**req.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat()}
+    res = db.books.update_one({"_id": bid}, {"$set": fields})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return {"id": bid, "ok": True}
+
+
+@api.delete("/books/{bid}")
+def delete_book(bid: str):
+    db.books.delete_one({"_id": bid})
+    return {"ok": True}
+
+
+@api.post("/books/{bid}/export")
+def export_book(bid: str, req: BookExportRequest):
+    book = _get_book(bid)
+    items = []
+    for page in book.get("pages", []):
+        if page.get("type") == "map" and page.get("project_id"):
+            p = db.projects.find_one({"_id": page["project_id"]})
+            if not p:
+                items.append({"kind": "missing"})
+                continue
+            if p.get("type") == "area":
+                adoc = db.areas.find_one({"_id": p.get("area_id")})
+                if adoc:
+                    items.append({"kind": "area", "area": adoc, "settings": p.get("settings", {}),
+                                  "markers": p.get("markers", [])})
+                else:
+                    items.append({"kind": "missing"})
+            else:
+                rdoc = db.routes.find_one({"_id": p.get("route_id")})
+                if rdoc:
+                    settings = {**p.get("settings", {})}
+                    settings["insets"] = _route_insets(rdoc, settings)
+                    items.append({"kind": "strip", "route": rdoc, "settings": settings,
+                                  "markers": p.get("markers", [])})
+                else:
+                    items.append({"kind": "missing"})
+        else:
+            items.append({"kind": "blocks", "blocks": page.get("blocks", [])})
+    pdf_bytes = render_book_pdf(book, items, req.mode)
+    suffix = "_print_ready" if req.mode == "print" else ""
+    fname = book["name"].replace(" ", "_").lower() + suffix + ".pdf"
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
 
 @api.post("/projects")

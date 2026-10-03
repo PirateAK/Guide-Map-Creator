@@ -40,3 +40,10 @@ export const cancelRegion = (id) => axios.post(`${API}/regions/${id}/cancel`).th
 export const exportRegion = (id) => axios.get(`${API}/regions/${id}/export`, { responseType: "blob" }).then((r) => r.data);
 export const importRegion = (payload) => axios.post(`${API}/regions/import`, payload).then((r) => r.data);
 export const seedDemo = () => axios.post(`${API}/demo/seed`).then((r) => r.data);
+export const listBooks = () => axios.get(`${API}/books`).then((r) => r.data);
+export const createBook = (payload) => axios.post(`${API}/books`, payload).then((r) => r.data);
+export const getBook = (id) => axios.get(`${API}/books/${id}`).then((r) => r.data);
+export const updateBook = (id, payload) => axios.put(`${API}/books/${id}`, payload).then((r) => r.data);
+export const deleteBook = (id) => axios.delete(`${API}/books/${id}`).then((r) => r.data);
+export const exportBook = (id, mode) =>
+  axios.post(`${API}/books/${id}/export`, { mode }, { responseType: "blob" }).then((r) => r.data);

@@ -4,7 +4,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 import { Button } from "./components/ui/button";
-import { DatabaseZap, Download, Loader2, Map as MapIcon, Printer, Route as RouteIcon, TriangleAlert, WifiOff } from "lucide-react";
+import { DatabaseZap, Download, Loader2, Map as MapIcon, Printer, Route as RouteIcon, TriangleAlert, WifiOff, BookOpen } from "lucide-react";
 import { ControlPanel } from "./components/ControlPanel";
 import { StripCanvas } from "./components/StripCanvas";
 import { MarkerEditor } from "./components/MarkerEditor";
@@ -13,6 +13,9 @@ import { AreaPanel } from "./components/AreaPanel";
 import { AreaCanvas } from "./components/AreaCanvas";
 import { AreaMarkerEditor } from "./components/AreaMarkerEditor";
 import { OfflinePanel } from "./components/OfflinePanel";
+import { BookPanel } from "./components/BookPanel";
+import { BookCanvas } from "./components/BookCanvas";
+import { useBook } from "./hooks/useBook";
 import SharePage from "./pages/SharePage";
 import * as api from "./lib/api";
 
@@ -70,6 +73,7 @@ function MapCreator() {
   const [areaEditor, setAreaEditor] = useState({ open: false, initial: null });
   const [areaProjectName, setAreaProjectName] = useState("");
   const [savingAreaProject, setSavingAreaProject] = useState(false);
+  const bookState = useBook();
 
   useEffect(() => {
     const up = () => setOnline(true);
@@ -564,6 +568,16 @@ function MapCreator() {
             </button>
             <button
               type="button"
+              data-testid="tab-book"
+              onClick={() => setMapType("book")}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition-colors ${
+                mapType === "book" ? "bg-white text-blue-700 border-b-2 border-blue-600" : "bg-slate-50 text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <BookOpen size={15} /> Guide Book
+            </button>
+            <button
+              type="button"
               data-testid="tab-offline"
               onClick={() => setMapType("offline")}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition-colors ${
@@ -603,10 +617,12 @@ function MapCreator() {
           />
           )}
           {mapType === "offline" && <OfflinePanel />}
+          {mapType === "book" && <BookPanel bookState={bookState} />}
           </div>
         </aside>
 
         <main className="flex-1 overflow-auto p-4 lg:p-8">
+          {mapType === "book" && <BookCanvas bookState={bookState} projects={projects} />}
           {mapType === "offline" && (
             <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="offline-info-state">
               <div className="h-16 w-16 rounded-full bg-white border border-slate-200 flex items-center justify-center text-blue-600 shadow-sm">
