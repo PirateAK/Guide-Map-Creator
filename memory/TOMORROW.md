@@ -1,5 +1,12 @@
 # Next Session Queue (Guide Map Creator)
 
+## P0 — Strip Map pin hand-off rework (user request, queued while away)
+"Send Start/End pins to Strip Map" needs work:
+1. **Pins visible on the strip map** — show the sent Start/End pins as markers on the generated strip diagram (match explorer pin colors: start green #059669, end red #DC2626).
+2. **Pins bound the range** — the Start pin sets mile 0 / range start and the End pin clips the strip's extent (don't render the whole road beyond the pins).
+3. **Auto-build on send** — when pins are sent from the Explorer Map, the strip map should build/load automatically (road name may need resolving from the pins via reverse geocode / nearest-road query — if ambiguous, prompt, else just build).
+4. **Clear button on Strip Map form** — reset all current strip entries (region, road, landmarks, points, markers, built route) to start a brand-new strip from scratch.
+
 ## P0 — Approved queue (user confirmed Jun 2026, build next session)
 1. **Custom QR Colors** — sponsor QR codes take brand colors with a scannability guard
    (keep fill dark enough / contrast check; color picker in Add QR dialog; color stored on block;
