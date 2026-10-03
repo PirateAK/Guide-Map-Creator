@@ -119,6 +119,13 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - yarn add leaflet@1.9.4; POST /api/geocode reused to center picker on region
 - NOTE: Overpass hosts unreachable from pod this session (tile.openstreetmap.org fine); strip pin logic covered by monkeypatched pytest (tests/test_iteration11.py)
 
+## Iteration 15 (Jun 2026 — EXPLORER MAP + AREA-FIRST UX, tested 5/5 backend + 100% frontend, iteration_12.json)
+- Area Map is now the primary tab (far-left, default on load); tab order: Area / Strip / Guide Book / Offline
+- ExplorerMap.jsx: Area tab's empty state replaced with a full interactive Leaflet map (OSM tiles, geolocation attempt, US fallback) — chips to drop Center/Start/End pins, drag to adjust, Clear
+- Pin transfer: "Use Center for this Area Map" → fills areaForm.center + auto-fills region via NEW POST /api/revgeocode (Nominatim reverse, cached in overpass_client.revgeocode); "Send Start/End to Strip Map" → fills strip form pins + region and switches tab
+- pinIcon/PIN_COLORS exported from MapPickerDialog for reuse
+- Clarified to user: strip builds never required start/end (region + road = full street)
+
 ## Backlog / Future (P1/P2)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
