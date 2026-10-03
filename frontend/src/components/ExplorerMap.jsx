@@ -20,6 +20,7 @@ export const ExplorerMap = ({ onUseArea, onSendToStrip }) => {
   const [target, setTarget] = useState("center");
   const [pins, setPins] = useState({});
   const [busy, setBusy] = useState(null);
+  const [deco, setDeco] = useState(true);
 
   const setTargetBoth = (t) => { targetRef.current = t; setTarget(t); };
 
@@ -103,6 +104,7 @@ export const ExplorerMap = ({ onUseArea, onSendToStrip }) => {
         width: Math.round(size.x * scale),
         height: Math.round(size.y * scale),
         pins: pinsRef.current,
+        decorations: deco,
       });
       toast.success(`View captured — "${cap.name}"`, {
         description: "Saved to your capture library. Insert it from the Guide Book tab via \"Map capture\".",
@@ -154,6 +156,10 @@ export const ExplorerMap = ({ onUseArea, onSendToStrip }) => {
           {busy === "capture" ? <Loader2 size={13} className="mr-1 animate-spin" /> : <Camera size={13} className="mr-1" />}
           Capture View for Guide Book
         </Button>
+        <label className="flex items-center gap-1 text-[11px] text-slate-500 cursor-pointer select-none" data-testid="capture-deco-toggle">
+          <input type="checkbox" className="accent-violet-600" checked={deco} onChange={(e) => setDeco(e.target.checked)} />
+          N arrow + scale bar
+        </label>
         <span className="text-[11px] text-slate-400">Drop a Center pin for an area map, or Start (+ optional End) pins for a road strip map — the region fills in automatically.</span>
       </div>
     </div>

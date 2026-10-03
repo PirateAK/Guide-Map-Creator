@@ -672,6 +672,7 @@ class BookSave(BaseModel):
     front_cover: dict = {"blocks": []}
     back_cover: dict = {"blocks": []}
     pages: List[BookPageModel] = []
+    qr: dict = {}
 
 
 class BookExportRequest(BaseModel):
@@ -807,13 +808,20 @@ class CaptureRequest(BaseModel):
     width: int = 1200
     height: int = 800
     pins: dict = {}
+    decorations: bool = True
+
+
+@api.get("/qr.png")
+def qr_preview(url: str):
+    from qr_stamp import qr_png_bytes
+    return Response(content=qr_png_bytes(url), media_type="image/png")
 
 
 @api.post("/captures")
 def create_capture(req: CaptureRequest):
     from mapshot import render_mapshot
     try:
-        data_url, w, h = render_mapshot(req.center.lat, req.center.lon, req.zoom, req.width, req.height, req.pins)
+        data_url, w, h = render_mapshot(req.center.lat, req.center.lon, req.zoom, req.width, req.height, req.pins, req.decorations)
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Could not capture the map view: {e}")
     name = "Map view"

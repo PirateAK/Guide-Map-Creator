@@ -56,7 +56,40 @@ def _draw_pin(draw, px, py, key, font):
     draw.text((bx0 + 5, by0 + 2), label, fill="#ffffff", font=font)
 
 
-def render_mapshot(lat, lon, zoom, width, height, pins):
+def _draw_north(draw, width, font):
+    cx, cy = width - 30, 32
+    draw.ellipse([cx - 17, cy - 17, cx + 17, cy + 17], fill="#ffffff", outline="#64748b")
+    draw.polygon([(cx, cy - 12), (cx - 6, cy + 3), (cx, cy - 1), (cx + 6, cy + 3)], fill="#1e293b")
+    tw = draw.textlength("N", font=font)
+    draw.text((cx - tw / 2, cy + 3), "N", fill="#1e293b", font=font)
+
+
+_SCALE_CANDS = [(100, "ft"), (250, "ft"), (500, "ft"), (1000, "ft"), (2000, "ft"),
+                (0.5, "mi"), (1, "mi"), (2, "mi"), (5, "mi"), (10, "mi"), (25, "mi"),
+                (50, "mi"), (100, "mi"), (250, "mi"), (500, "mi")]
+
+
+def _draw_scalebar(draw, lat, zoom, width, height, font):
+    mpp = 40075016.686 * math.cos(math.radians(lat)) / (TILE * (2 ** zoom))
+    best = None
+    for v, unit in _SCALE_CANDS:
+        meters = v * (0.3048 if unit == "ft" else 1609.344)
+        px = meters / mpp
+        if px <= width * 0.3:
+            best = (v, unit, px)
+    if not best:
+        return
+    v, unit, px = best
+    label = f"{v:g} {unit}"
+    x0, y1 = 12, height - 14
+    draw.rectangle([x0 - 5, y1 - 24, x0 + px + 10 + draw.textlength(label, font=font), y1 + 6], fill="#ffffff")
+    draw.line([x0, y1, x0 + px, y1], fill="#1e293b", width=2)
+    draw.line([x0, y1 - 6, x0, y1], fill="#1e293b", width=2)
+    draw.line([x0 + px, y1 - 6, x0 + px, y1], fill="#1e293b", width=2)
+    draw.text((x0 + px + 6, y1 - 13), label, fill="#1e293b", font=font)
+
+
+def render_mapshot(lat, lon, zoom, width, height, pins, decorations=True):
     zoom = max(1, min(19, int(round(zoom))))
     width = max(200, min(1600, int(width)))
     height = max(200, min(1600, int(height)))
@@ -91,6 +124,10 @@ def render_mapshot(lat, lon, zoom, width, height, pins):
 
     attr = "© OpenStreetMap contributors"
     attr_font = _font(10)
+    if decorations:
+        deco_font = _font(12)
+        _draw_north(draw, width, deco_font)
+        _draw_scalebar(draw, lat, zoom, width, height, deco_font)
     tw = draw.textlength(attr, font=attr_font)
     draw.rectangle([width - tw - 10, height - 17, width, height], fill=(255, 255, 255, 200))
     draw.text((width - tw - 5, height - 15), attr, fill="#475569", font=attr_font)

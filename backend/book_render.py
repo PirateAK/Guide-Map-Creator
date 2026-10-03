@@ -79,10 +79,12 @@ def render_book_pdf(book, items, mode="digital"):
     figsize = size
     fam = FONT_FAMILIES.get(book.get("font"), "DejaVu Sans")
     buf = io.BytesIO()
+    map_pages = []
     with plt.rc_context({"font.family": fam}), PdfPages(buf) as raw:
         pdf = _CountingPdf(raw)
         _emit_blocks(pdf, (book.get("front_cover") or {}).get("blocks"), figsize)
         for it in items:
+            n0 = pdf.n
             if it["kind"] == "blocks":
                 _emit_blocks(pdf, it["blocks"], figsize)
             elif it["kind"] == "area":
@@ -94,8 +96,25 @@ def render_book_pdf(book, items, mode="digital"):
                                     "align": "center", "color": "#B45309",
                                     "text": "This map page refers to a saved project that no longer exists."}],
                              figsize)
+            if it["kind"] in ("area", "strip"):
+                map_pages.extend(range(n0, pdf.n))
         if mode == "print" and (pdf.n + 1) % 2 == 1:
             _blank(pdf, figsize)
+        back_idx = pdf.n
         _emit_blocks(pdf, (book.get("back_cover") or {}).get("blocks"), figsize)
     buf.seek(0)
-    return buf.read()
+    data = buf.read()
+    qr = book.get("qr") or {}
+    url = (qr.get("url") or "").strip()
+    if url:
+        targets = []
+        if qr.get("on_front"):
+            targets.append(0)
+        if qr.get("on_maps"):
+            targets.extend(map_pages)
+        if qr.get("on_back"):
+            targets.append(back_idx)
+        if targets:
+            from qr_stamp import stamp_qr
+            data = stamp_qr(data, url, targets, qr.get("corner", "br"))
+    return data

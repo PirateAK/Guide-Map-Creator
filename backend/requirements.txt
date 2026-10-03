@@ -93,7 +93,9 @@ pyflakes==4.0.1
 Pygments==2.21.0
 PyJWT==2.15.1
 pymongo==4.6.3
+pymupdf==1.28.2
 pyparsing==3.3.3
+pypdf==6.19.0
 pytest==9.1.1
 pytest-xdist==3.8.0
 python-dateutil==2.9.0.post0
@@ -102,6 +104,7 @@ python-jose==3.5.0
 python-multipart==0.0.32
 pytokens==0.4.1
 PyYAML==6.0.3
+qrcode==8.2
 referencing==0.37.0
 regex==2026.9.29
 requests==2.34.2

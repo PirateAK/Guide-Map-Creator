@@ -4,7 +4,8 @@ import { Label } from "./ui/label";
 import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Separator } from "./ui/separator";
-import { BookOpen, Loader2, Plus, Trash2, Download, Printer, ArrowLeft, FileText, Map as MapIcon, BookCopy } from "lucide-react";
+import { BookOpen, Loader2, Plus, Trash2, Download, Printer, ArrowLeft, FileText, Map as MapIcon, BookCopy, QrCode } from "lucide-react";
+import { qrPngUrl } from "../lib/api";
 
 const SIZE_LABELS = { book: "Guide book 6 × 9", letter: "Letter 8.5 × 11" };
 
@@ -67,6 +68,14 @@ export const BookPanel = ({ bookState }) => {
   }
 
   const posTest = (c) => (choosing ? false : cursor === c);
+  const qr = book.qr || {};
+  const setQr = (fields) => setBook({ ...book, qr: { ...qr, ...fields } });
+  const qrCheck = (key, label, testid) => (
+    <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none" data-testid={testid}>
+      <input type="checkbox" className="accent-blue-600" checked={!!qr[key]} onChange={(e) => setQr({ [key]: e.target.checked })} />
+      {label}
+    </label>
+  );
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-white p-5 space-y-4" data-testid="book-panel-open">
       <button className="text-xs text-slate-500 hover:text-blue-700 flex items-center gap-1 self-start" data-testid="book-close-btn" onClick={close}>
@@ -104,6 +113,37 @@ export const BookPanel = ({ bookState }) => {
           className={`w-full rounded-md border px-2.5 py-1.5 text-left text-sm ${posTest("back") ? "border-blue-400 bg-blue-50 text-blue-800" : "border-slate-200 text-slate-700 hover:border-slate-300"}`}>
           Back Cover
         </button>
+      </div>
+      <Separator />
+      <div className="space-y-2" data-testid="qr-section">
+        <Label className="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+          <QrCode size={14} className="text-blue-600" /> QR code stamp
+        </Label>
+        <Input data-testid="qr-url-input" placeholder="https://link-to-your-digital-guide.com"
+          value={qr.url || ""} onChange={(e) => setQr({ url: e.target.value })} />
+        {(qr.url || "").trim() && (
+          <>
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {qrCheck("on_front", "Front cover", "qr-on-front")}
+              {qrCheck("on_back", "Back cover", "qr-on-back")}
+              {qrCheck("on_maps", "Every map page", "qr-on-maps")}
+            </div>
+            <div className="flex items-center gap-2">
+              <Select value={qr.corner || "br"} onValueChange={(v) => setQr({ corner: v })}>
+                <SelectTrigger className="h-8 text-xs flex-1" data-testid="qr-corner-select"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-white">
+                  <SelectItem value="br">Bottom-right corner</SelectItem>
+                  <SelectItem value="bl">Bottom-left corner</SelectItem>
+                  <SelectItem value="tr">Top-right corner</SelectItem>
+                  <SelectItem value="tl">Top-left corner</SelectItem>
+                </SelectContent>
+              </Select>
+              <img src={qrPngUrl(qr.url.trim())} alt="QR preview" data-testid="qr-preview-img"
+                className="h-12 w-12 rounded border border-slate-200" />
+            </div>
+          </>
+        )}
+        <p className="text-[11px] text-slate-400">Buyers scan it to reach your digital guide — stamped onto the chosen pages at export.</p>
       </div>
       <Separator />
       <div className="space-y-2">

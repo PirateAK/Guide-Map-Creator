@@ -5,17 +5,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Slider } from "./ui/slider";
 import {
   ChevronLeft, ChevronRight, ImagePlus, Trash2, BookOpen, FileText, Map as MapIcon, BookCopy,
-  Check, CornerRightDown, AlignCenterHorizontal, AlignCenterVertical, Crosshair, StretchHorizontal, Camera,
+  Check, CornerRightDown, AlignCenterHorizontal, AlignCenterVertical, Crosshair, StretchHorizontal, Camera, QrCode,
 } from "lucide-react";
 import { FONT_STACKS } from "../lib/mapTheme";
 import { CaptureLibrary } from "./CaptureLibrary";
+import { qrPngUrl } from "../lib/api";
 
 const PAGE_IN = { letter: [8.5, 11], book: [6, 9] };
 const TEXT_PT = { title: 26, heading: 15, body: 9.5 };
 const newId = () => Math.random().toString(36).slice(2, 10);
 const DRAFT0 = { text: "", size: "body", align: "left", color: "#0F172A" };
 
-function SheetEditor({ blocks, setBlocks, pageSize, font }) {
+function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
   const sheetRef = useRef(null);
   const [sel, setSel] = useState(null);
   const [W, setW] = useState(600);
@@ -230,6 +231,20 @@ function SheetEditor({ blocks, setBlocks, pageSize, font }) {
             </div>
           );
         })}
+        {qrOverlay && (() => {
+          const wPct = (64.8 / (sw * 72)) * 100;
+          const mx = (18 / (sw * 72)) * 100;
+          const my = (18 / (sh * 72)) * 100;
+          const c = qrOverlay.corner || "br";
+          const pos = {
+            [c.includes("l") ? "left" : "right"]: `${mx}%`,
+            [c.startsWith("t") ? "top" : "bottom"]: `${my}%`,
+          };
+          return (
+            <img src={qrPngUrl(qrOverlay.url)} alt="QR" data-testid="qr-overlay"
+              className="absolute pointer-events-none" style={{ width: `${wPct}%`, ...pos }} />
+          );
+        })()}
       </div>
     </div>
   );
@@ -301,9 +316,15 @@ export const BookCanvas = ({ bookState, projects }) => {
         </div>
       )}
 
-      {!choosing && curPage && curPage.type !== "map" && (
-        <SheetEditor blocks={curPage.blocks || []} setBlocks={setBlocks} pageSize={book.page_size} font={book.font} />
-      )}
+      {!choosing && curPage && curPage.type !== "map" && (() => {
+        const qr = book.qr || {};
+        const showQr = (qr.url || "").trim() &&
+          ((cursor === "front" && qr.on_front) || (cursor === "back" && qr.on_back));
+        return (
+          <SheetEditor blocks={curPage.blocks || []} setBlocks={setBlocks} pageSize={book.page_size} font={book.font}
+            qrOverlay={showQr ? { url: qr.url.trim(), corner: qr.corner || "br" } : null} />
+        );
+      })()}
 
       {!choosing && curPage && curPage.type === "map" && (
         <div className="rounded-md border border-slate-200 bg-white p-8 shadow-sm space-y-4 text-center" data-testid="map-page-editor">
@@ -325,6 +346,11 @@ export const BookCanvas = ({ bookState, projects }) => {
           {curPage.project_id && (
             <p className="text-xs text-emerald-700 font-medium" data-testid="map-page-chosen">
               ✓ {projects.find((p) => p.id === curPage.project_id)?.name || "Selected project"} will print here
+            </p>
+          )}
+          {(book.qr?.url || "").trim() && book.qr?.on_maps && (
+            <p className="text-xs text-blue-600" data-testid="map-page-qr-note">
+              <QrCode size={12} className="inline mr-1" />Your QR code stamps the corner of this map on export
             </p>
           )}
           {projects.length === 0 && (

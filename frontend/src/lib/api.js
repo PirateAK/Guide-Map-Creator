@@ -51,3 +51,4 @@ export const exportBook = (id, mode) =>
 export const captureView = (payload) => axios.post(`${API}/captures`, payload, { timeout: 90000 }).then((r) => r.data);
 export const listCaptures = () => axios.get(`${API}/captures`).then((r) => r.data);
 export const deleteCapture = (id) => axios.delete(`${API}/captures/${id}`).then((r) => r.data);
+export const qrPngUrl = (url) => `${API}/qr.png?url=${encodeURIComponent(url)}`;
