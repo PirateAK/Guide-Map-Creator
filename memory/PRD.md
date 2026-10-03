@@ -142,6 +142,10 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Sponsor Index page: new book page type "sponsors" (4th chooser option, Handshake icon). Auto-collects every QR block (covers + pages) into "Our Sponsors" index: QR + caption/host + page ref; book_render._emit_sponsors (max 10 + overflow note). Live WYSIWYG preview in BookCanvas.
 - "Test Road Guide" book retains demo sponsor QRs (Joe's Diner tracked d646adfa, Creek Lodge, Kayak Tours) + sponsors page as feature demo.
 
+## Iteration 18b (Jun 2026 — VERSION + ABOUT, self-tested via screenshot)
+- APP_VERSION "1.18.0" in /frontend/src/lib/version.js AND server.py (BUMP BOTH each iteration). GET /api/version returns {version, mode: cloud|desktop}. Header shows clickable "v1.18.0" → AboutDialog.jsx (app vs engine version, stale-build mismatch warning, OSM/Open-Meteo/Nominatim credits).
+- build_desktop.bat updated: pip installs now include pymupdf, qrcode, pillow; added --collect-all pymupdf (REQUIRED for new features in the .exe).
+
 ## Backlog / Future (P1/P2)
 ### Approved next-session queue (Jun 2026 — see TOMORROW.md for full specs/decisions)
 - P0: Custom QR colors (brand colors + scannability guard)

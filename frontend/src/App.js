@@ -16,6 +16,7 @@ import { OfflinePanel } from "./components/OfflinePanel";
 import { BookPanel } from "./components/BookPanel";
 import { BookCanvas } from "./components/BookCanvas";
 import { ExplorerMap } from "./components/ExplorerMap";
+import { AboutDialog } from "./components/AboutDialog";
 import { useBook } from "./hooks/useBook";
 import SharePage from "./pages/SharePage";
 import * as api from "./lib/api";
@@ -527,7 +528,10 @@ function MapCreator() {
           </div>
           <div>
             <h1 className="font-heading text-base font-extrabold tracking-tight leading-none">Guide Map Creator</h1>
-            <p className="text-[11px] text-slate-500 leading-tight">Strip maps · area & trail maps · offline regions · vector PDF guide books</p>
+            <div className="flex items-center gap-2">
+              <p className="text-[11px] text-slate-500 leading-tight">Strip maps · area & trail maps · offline regions · vector PDF guide books</p>
+              <AboutDialog />
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-3">
