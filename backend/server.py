@@ -31,6 +31,8 @@ from db_conn import get_client_db
 
 client, db = get_client_db()
 
+APP_VERSION = "1.18.0"
+
 app = FastAPI(title="Linear Guide Map Creator")
 api = APIRouter(prefix="/api")
 
@@ -812,6 +814,11 @@ class CaptureRequest(BaseModel):
     height: int = 800
     pins: dict = {}
     decorations: bool = True
+
+
+@api.get("/version")
+def get_version():
+    return {"version": APP_VERSION, "mode": "desktop" if os.environ.get("USE_LOCAL_DB") == "1" else "cloud"}
 
 
 @api.get("/qr.png")
