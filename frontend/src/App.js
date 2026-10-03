@@ -483,7 +483,7 @@ function MapCreator() {
       const a = await api.getArea(p.area_id);
       setAreaData(a);
       setAreaMarkers(p.markers || []);
-      setAreaForm({ region: p.params?.region || "", mode: p.params?.mode || "downtown", query: p.params?.query || "", radius_ft: p.params?.radius_ft || 1320 });
+      setAreaForm({ region: p.params?.region || "", mode: p.params?.mode || "downtown", query: p.params?.query || "", radius_ft: p.params?.radius_ft || 1320, include_buildings: !!p.params?.include_buildings, center: p.params?.center || null });
       setMapType("area");
       toast.success(`Loaded "${p.name}"`);
     } catch (e) {

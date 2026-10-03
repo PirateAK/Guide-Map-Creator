@@ -49,6 +49,7 @@ export const AreaPanel = ({
       setPickerCenter({ lat: g.lat, lon: g.lon });
     } catch {
       setPickerCenter(null);
+      toast.warning("Couldn't zoom to that region", { description: "Showing the whole US — scroll/zoom to your area, or check the region spelling." });
     } finally {
       setPickerBusy(false);
     }

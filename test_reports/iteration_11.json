@@ -1,0 +1,32 @@
+{
+  "summary": "Iteration 11 — Map pin picker (strip start/end + area center). Backend pytest (/app/backend/tests/test_iteration11.py) 7/7 PASS: 3 strip-pin unit tests (monkeypatched route_builder: start+end trim with 'Start pin'/'End pin' labels & min_mile=0; reversed pins flip route; start_pin + 'My Cabin' uses the landmark name and keeps negative portion when no end), 4 area center-pin live tests (center+empty query → title 'Selected Area' with roads from offline Ketchikan region; center+query 'My Custom Spot' → that title; downtown with neither query nor center → 422 'Give a center point…'; park mode with empty query → 422 'Park maps need the park's name.'). Frontend Playwright flows all PASS: Strip picker opens from region=Ketchikan, Alaska, tiles load, two map-clicks place START (green) then auto-switch to END (red), picker-save-btn enables, pins-set-badge shows 'Start & End pins set — landmark names above are optional labels', edit-pins-btn reopens dialog with ✓ marks on both pin-target chips (pins preserved), clear-pins-btn restores pick-on-map-btn, build-route-btn enabled with just region+road. Area picker: single-pin mode (no start/end chips), save → area-pin-badge; area-build-btn enabled with pin + empty query; park mode hides pick btn + badge entirely; back to downtown restores badge; area built with pin returns title placeholder 'Selected Area'. Regression: demo-project-strip loads full Tongass Highway map with 3 markers; saving a new project with pins (TEST_pins_proj), clearing pins, then reloading the project restores pins-set-badge via params — confirmed persistence of start_point/end_point through the save→load roundtrip.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration11.py",
+    "/app/test_reports/pytest/iteration_11.xml"
+  ],
+  "action_items": [
+    "Minor: App.js onLoadAreaProject (line 486) rebuilds areaForm from params but omits `center` and `include_buildings` — if a user saves an area project built from a center pin and reloads it, the pin is NOT restored to the form (though the already-built area map renders fine from area_id). Consider: setAreaForm({ ...default, ...p.params }) or explicitly include center/include_buildings."
+  ],
+  "critical_code_review_comments": [
+    "MapPickerDialog.jsx useEffect dep list is [open] with eslint-disable; `center` prop changes between opens (ControlPanel geocodes before setting pickerOpen=true, so by the time open flips true the new center is in state — OK, but the geocode happens before setPickerOpen so there's a brief flash of pickerBusy=false between the two state updates). Minor UX; works fine in practice.",
+    "ControlPanel.openPicker swallows geocode errors silently (setPickerCenter(null)) — the dialog then centers at [39.8,-98.5] (US). A toast on failure would help the user understand why their region didn't zoom. Low priority.",
+    "App.js onLoadAreaProject (line 486) does NOT propagate center/include_buildings from params back into areaForm — the saved pin is lost on reload (strip project path uses setForm(p.params) which works correctly). See action_items.",
+    "server.py AreaBuildRequest.center is Optional[dict] with no shape validation — a client could send {lat: 'x'} and area_builder.build_area would raise ValueError on float(). Consider a Pydantic Point model (lat: float, lon: float).",
+    "route_builder.build_route start_point/end_point same concern — direct dict access with float() cast could 500 on bad shape; server catches BuildError and RuntimeError only."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration11.py"
+  ],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "100%"},
+  "test_credentials": "N/A",
+  "seed_data_creation": "POST /api/demo/seed invoked (idempotent). TEST_pins_proj was created and deleted during Playwright regression.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Pin-picker feature is working end-to-end. Overpass hosts remain unreachable from this pod — any live strip build on roads outside the Ketchikan offline region will hang then 502; strip pin logic is covered by monkeypatched unit tests. Leaflet tiles reach tile.openstreetmap.org fine. Area builds work via content_response() on the offline 'Ketchikan (1 mi)' region. One minor issue noted: App.js onLoadAreaProject strips center/include_buildings when rebuilding areaForm from saved params. Backend has no Pydantic Point model for center/start_point/end_point — malformed shapes could 500."
+}

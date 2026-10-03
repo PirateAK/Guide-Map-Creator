@@ -69,14 +69,19 @@ class Settings(BaseModel):
     toggles: Toggles = Toggles()
 
 
+class Point(BaseModel):
+    lat: float
+    lon: float
+
+
 class BuildRequest(BaseModel):
     region: str
     road_name: str
     start_landmark: Optional[str] = None
     end_landmark: Optional[str] = None
     chain_index: Optional[int] = None
-    start_point: Optional[dict] = None
-    end_point: Optional[dict] = None
+    start_point: Optional[Point] = None
+    end_point: Optional[Point] = None
 
 
 class Marker(BaseModel):
@@ -134,7 +139,9 @@ def routes_build(req: BuildRequest):
         route = build_route(req.region.strip(), req.road_name.strip(),
                             (req.start_landmark or "").strip() or None,
                             (req.end_landmark or "").strip() or None,
-                            req.chain_index, req.start_point, req.end_point)
+                            req.chain_index,
+                            req.start_point.model_dump() if req.start_point else None,
+                            req.end_point.model_dump() if req.end_point else None)
     except BuildError as e:
         raise HTTPException(status_code=422, detail=e.message)
     except RuntimeError as e:
@@ -368,7 +375,7 @@ class AreaBuildRequest(BaseModel):
     query: str = ""
     radius_ft: int = 1320
     include_buildings: bool = False
-    center: Optional[dict] = None
+    center: Optional[Point] = None
 
 
 class AreaMarker(BaseModel):
@@ -394,7 +401,8 @@ class LocateRequest(BaseModel):
 @api.post("/areas/build")
 def areas_build(req: AreaBuildRequest):
     try:
-        area = build_area(req.region.strip(), req.mode, req.query.strip(), req.radius_ft, req.include_buildings, req.center)
+        area = build_area(req.region.strip(), req.mode, req.query.strip(), req.radius_ft, req.include_buildings,
+                          req.center.model_dump() if req.center else None)
     except AreaError as e:
         raise HTTPException(status_code=422, detail=e.message)
     except RuntimeError as e:

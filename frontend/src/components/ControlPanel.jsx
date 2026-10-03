@@ -11,6 +11,7 @@ import { Slider } from "./ui/slider";
 import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download, CopyPlus, Sparkles, ZoomIn, Plus, MapPinned } from "lucide-react";
 import { ICON_LABELS, THEME_COLOR_KEYS, COLORS } from "../lib/mapTheme";
 import { geocodePlace } from "../lib/api";
+import { toast } from "sonner";
 import { MapPickerDialog } from "./MapPickerDialog";
 import { PlacesPanel } from "./PlacesPanel";
 
@@ -69,6 +70,7 @@ export const ControlPanel = ({
       setPickerCenter({ lat: g.lat, lon: g.lon });
     } catch {
       setPickerCenter(null);
+      toast.warning("Couldn't zoom to that region", { description: "Showing the whole US — scroll/zoom to your area, or check the region spelling." });
     } finally {
       setPickerBusy(false);
     }

@@ -110,6 +110,15 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Offline pre-load: "Include elevation grid" checkbox (default OFF — user request; elevation was the slow, rate-limited phase). Flag stored on region doc (include_elevation), respected by run_preload and Resume; ready card shows "no elevation" when skipped
 - POST /api/regions/preload accepts include_elevation (default false); make_region_doc signature extended
 
+## Iteration 14 (Jun 2026 — MAP PIN PICKER, tested 7/7 backend + 100% frontend, iteration_11.json)
+- "Don't know the landmarks? Drop pins on a map": Leaflet (OSM tiles) picker dialog (MapPickerDialog.jsx)
+  - Strip maps: Start (green) + End (red) pins, draggable, auto-switch after start; mile 0 at start pin; route trimmed start→end (reversal handled); landmark names become optional labels
+  - Area maps (downtown mode): single Center (blue) pin; query optional → title "Selected Area"
+- Backend: BuildRequest start_point/end_point, AreaBuildRequest center (typed Point model → 422 on bad shapes); build_route/build_area accept coordinate pins bypassing geocoding
+- UI: pins-set-badge / area-pin-badge with edit + clear; pins persist through project save/load (both strip & area params)
+- yarn add leaflet@1.9.4; POST /api/geocode reused to center picker on region
+- NOTE: Overpass hosts unreachable from pod this session (tile.openstreetmap.org fine); strip pin logic covered by monkeypatched pytest (tests/test_iteration11.py)
+
 ## Backlog / Future (P1/P2)
 - ✅ DONE (Jun 2026): True Road Shape view mode (schematic ↔ real curves, SVG + PDF) with smoothing slider
 - ✅ DONE (Jun 2026): Places Along Route — OSM POI discovery (essentials auto + attractions/services/shopping chips), corridor slider, checkbox → auto-placed marker (mile/side/icon/name)
