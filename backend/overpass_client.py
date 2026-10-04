@@ -62,10 +62,8 @@ def revgeocode(lat, lon, use_cache=True):
         hit = geocode_col.find_one({"_id": key})
         if hit:
             return hit.get("result")
-    from geopy.geocoders import Nominatim
-
-    geo = Nominatim(user_agent="guide-map-creator/1.0", timeout=20)
-    loc = geo.reverse((lat, lon), exactly_one=True, zoom=10)
+    geo = _nominatim()
+    loc = _nominatim_call(lambda: geo.reverse((lat, lon), exactly_one=True, zoom=10))
     result = None
     if loc:
         a = (loc.raw or {}).get("address", {})
@@ -78,6 +76,29 @@ def revgeocode(lat, lon, use_cache=True):
     return result
 
 
+def _nominatim(user_agent="GuideMapCreator/1.23 (guide-map-creator app; contact via emergent.sh)"):
+    from geopy.geocoders import Nominatim
+    return Nominatim(user_agent=user_agent, timeout=20)
+
+
+def _nominatim_call(fn):
+    """Run a Nominatim call politely: retry on rate-limit/unavailable, raise clean RuntimeError on failure."""
+    from geopy.exc import GeocoderRateLimited, GeocoderUnavailable, GeocoderTimedOut, GeocoderServiceError
+    last = None
+    for wait in (0, 2, 5):
+        if wait:
+            time.sleep(wait)
+        try:
+            return fn()
+        except GeocoderRateLimited as e:
+            last = e
+        except (GeocoderUnavailable, GeocoderTimedOut) as e:
+            last = e
+        except GeocoderServiceError as e:
+            last = e
+    raise RuntimeError(f"Place lookup service is busy right now ({type(last).__name__}). Wait a minute and try again.")
+
+
 def revgeocode_road(lat, lon, use_cache=True):
     """Nominatim reverse at street zoom -> {'road': ..., 'region': ...} or None."""
     key = hashlib.sha256(f"revroad:{round(lat, 5)},{round(lon, 5)}".encode()).hexdigest()
@@ -85,10 +106,8 @@ def revgeocode_road(lat, lon, use_cache=True):
         hit = geocode_col.find_one({"_id": key})
         if hit:
             return hit.get("result")
-    from geopy.geocoders import Nominatim
-
-    geo = Nominatim(user_agent="guide-map-creator/1.0", timeout=20)
-    loc = geo.reverse((lat, lon), exactly_one=True, zoom=17)
+    geo = _nominatim()
+    loc = _nominatim_call(lambda: geo.reverse((lat, lon), exactly_one=True, zoom=17))
     result = None
     if loc:
         a = (loc.raw or {}).get("address", {})
@@ -109,10 +128,8 @@ def geocode(query, use_cache=True):
         hit = geocode_col.find_one({"_id": key})
         if hit:
             return hit.get("result")
-    from geopy.geocoders import Nominatim
-
-    geo = Nominatim(user_agent="guide-map-creator/1.0", timeout=20)
-    loc = geo.geocode(query, country_codes="us", exactly_one=True)
+    geo = _nominatim()
+    loc = _nominatim_call(lambda: geo.geocode(query, country_codes="us", exactly_one=True))
     result = None
     if loc:
         result = {

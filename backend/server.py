@@ -257,10 +257,13 @@ def routes_places(route_id: str, req: PlacesRequest):
 def geocode_endpoint(req: GeocodeRequest):
     q = req.query.strip()
     result = None
-    if req.region:
-        result = geocode(f"{q}, {req.region}")
-    if not result:
-        result = geocode(q)
+    try:
+        if req.region:
+            result = geocode(f"{q}, {req.region}")
+        if not result:
+            result = geocode(q)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     if not result:
         raise HTTPException(status_code=404, detail=f"Could not find '{req.query}'.")
     return result
