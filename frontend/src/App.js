@@ -657,11 +657,11 @@ function MapCreator() {
               data-testid="tab-help"
               title="Help & workflow guide"
               onClick={() => setMapType("help")}
-              className={`px-3 flex items-center justify-center py-2.5 text-sm font-semibold transition-colors ${
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition-colors ${
                 mapType === "help" ? "bg-white text-blue-700 border-b-2 border-blue-600" : "bg-slate-50 text-slate-500 hover:text-slate-700"
               }`}
             >
-              <LifeBuoy size={15} />
+              <LifeBuoy size={15} /> Help
             </button>
           </div>
           <div className="flex-1 min-h-0 overflow-hidden">
