@@ -238,6 +238,16 @@ def _render_page(route, page, settings, markers, figsize, landscape, n_pages, C=
             draw_perp(t, 0, u_lab * 0.82, C["line"], lw=0.9 * sc)
             ax.text(lx, ly, it["label"], fontsize=pt(8.5), fontweight="bold", color="#0F172A", ha=ha, va=va)
             continue
+        if kind == "pin":
+            c = "#DC2626" if it.get("pin") == "end" else "#059669"
+            px, py = xy(t, 0)
+            hx, hy = xy(t, 0.03)
+            draw_perp(t, 0, u_lab * 0.82, c, lw=0.9 * sc)
+            ax.plot([px, hx], [py, hy], color=c, lw=2.4 * sc, zorder=5, solid_capstyle="round")
+            ax.scatter([hx], [hy], s=170 * sc * sc, facecolor=c, edgecolor="white", lw=1.6 * sc, zorder=6)
+            ax.scatter([hx], [hy], s=26 * sc * sc, facecolor="white", edgecolor="none", zorder=7)
+            ax.text(lx, ly, it["label"], fontsize=pt(8.5), fontweight="bold", color=c, ha=ha, va=va)
+            continue
         if kind == "intersection":
             c = C["intersection"]
             px, py = xy(t, 0)
@@ -351,6 +361,12 @@ def _draw_zoom(ax, zoom, xy, landscape, sc, C, idx):
             ax.scatter([x], [ly], s=60 * sc * sc, facecolor="white", edgecolor=C["line"],
                        lw=1.6 * sc, zorder=10)
             ax.text(x, yl, it["label"], fontsize=5.2 * sc, fontweight="bold", color="#0F172A",
+                    ha="center", va=va, zorder=10)
+            continue
+        if kind == "pin":
+            c = "#DC2626" if it.get("pin") == "end" else "#059669"
+            ax.scatter([x], [ly], s=60 * sc * sc, facecolor=c, edgecolor="white", lw=1.2 * sc, zorder=10)
+            ax.text(x, yl, it["label"], fontsize=5.2 * sc, fontweight="bold", color=c,
                     ha="center", va=va, zorder=10)
             continue
         color = {"intersection": C["intersection"], "stream": C["stream"], "speed": C["speed"],

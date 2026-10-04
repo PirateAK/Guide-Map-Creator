@@ -6,6 +6,7 @@ export const buildRoute = (payload) => axios.post(`${API}/routes/build`, payload
 export const fetchPages = (payload) => axios.post(`${API}/pages`, payload).then((r) => r.data);
 export const geocodePlace = (query, region) => axios.post(`${API}/geocode`, { query, region }).then((r) => r.data);
 export const revGeocode = (lat, lon) => axios.post(`${API}/revgeocode`, { lat, lon }).then((r) => r.data);
+export const roadAt = (lat, lon) => axios.post(`${API}/roadat`, { lat, lon }).then((r) => r.data);
 export const projectPoint = (routeId, lat, lon) =>
   axios.post(`${API}/routes/${routeId}/project`, { lat, lon }).then((r) => r.data);
 export const exportPdf = (payload) =>

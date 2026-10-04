@@ -78,6 +78,30 @@ def revgeocode(lat, lon, use_cache=True):
     return result
 
 
+def revgeocode_road(lat, lon, use_cache=True):
+    """Nominatim reverse at street zoom -> {'road': ..., 'region': ...} or None."""
+    key = hashlib.sha256(f"revroad:{round(lat, 5)},{round(lon, 5)}".encode()).hexdigest()
+    if use_cache:
+        hit = geocode_col.find_one({"_id": key})
+        if hit:
+            return hit.get("result")
+    from geopy.geocoders import Nominatim
+
+    geo = Nominatim(user_agent="guide-map-creator/1.0", timeout=20)
+    loc = geo.reverse((lat, lon), exactly_one=True, zoom=17)
+    result = None
+    if loc:
+        a = (loc.raw or {}).get("address", {})
+        road = a.get("road") or ""
+        city = a.get("city") or a.get("town") or a.get("village") or a.get("municipality") or a.get("county") or ""
+        state = a.get("state") or ""
+        region = ", ".join(x for x in (city, state) if x)
+        result = {"road": road, "region": region}
+    geocode_col.replace_one({"_id": key}, {"_id": key, "result": result}, upsert=True)
+    time.sleep(1)
+    return result
+
+
 def geocode(query, use_cache=True):
     """Nominatim geocode. Returns dict with lat, lon, display_name, boundingbox or None."""
     key = hashlib.sha256(("geo:" + query.lower().strip()).encode()).hexdigest()

@@ -188,10 +188,19 @@ def page_items(route, page, settings, markers):
         if lo - 0.02 <= ins["mile"] <= hi + 0.02:
             items.append({"kind": "inset", "t": t_of(ins["mile"]), "mile": ins["mile"],
                           "label": ins["label"], "side": "below"})
-    # zero point
+    # zero point (start pin renders as a map pin instead of the generic flag)
     if lo <= 0 <= hi:
-        items.append({"kind": "zero", "t": t_of(0), "mile": 0,
-                      "label": route.get("zero_label", "Start"), "side": "above"})
+        if route.get("has_start_pin"):
+            items.append({"kind": "pin", "pin": "start", "t": t_of(0), "mile": 0,
+                          "label": route.get("zero_label", "Start"), "side": "above"})
+        else:
+            items.append({"kind": "zero", "t": t_of(0), "mile": 0,
+                          "label": route.get("zero_label", "Start"), "side": "above"})
+    if route.get("has_end_pin"):
+        em = route.get("max_mile", 0)
+        if lo - 0.02 <= em <= hi + 0.02:
+            items.append({"kind": "pin", "pin": "end", "t": t_of(em), "mile": em,
+                          "label": route.get("end_label") or "End pin", "side": "above"})
 
     # footnote numbering for markers with notes
     footnotes = []

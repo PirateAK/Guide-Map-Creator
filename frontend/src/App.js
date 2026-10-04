@@ -421,10 +421,33 @@ function MapCreator() {
   };
 
   const sendPinsToStrip = async (pins) => {
-    const region = await revRegion(pins.start.lat, pins.start.lon);
-    setForm((f) => ({ ...f, start_point: pins.start, end_point: pins.end || null, region: region || f.region }));
+    let road = "", region = "";
+    try {
+      const r = await api.roadAt(pins.start.lat, pins.start.lon);
+      road = r.road || "";
+      region = r.region || "";
+    } catch { /* fall through to manual */ }
+    if (!region) region = await revRegion(pins.start.lat, pins.start.lon);
+    setForm((f) => ({ ...f, start_point: pins.start, end_point: pins.end || null, region: region || f.region, road_name: road || f.road_name }));
     setMapType("strip");
-    toast.success(region ? `Pins sent to Strip Map — ${region}` : "Pins sent to Strip Map", { description: "Type the road name on the left, then Build Map." });
+    if (road && region) {
+      toast.success(`Found "${road}" under your pin`, {
+        description: pins.end ? "Building the strip clipped between your pins…" : "Building the strip from your start pin…",
+        duration: 6000,
+      });
+      doBuild({ region, road_name: road, start_landmark: "", end_landmark: "", start_point: pins.start, end_point: pins.end || null });
+    } else {
+      toast.info("Pins sent to Strip Map", { description: "Couldn't detect the road under the pin — type the road name on the left, then Build Map." });
+    }
+  };
+
+  const onClearStrip = () => {
+    setForm({ region: "", road_name: "", start_landmark: "", end_landmark: "", start_point: null, end_point: null });
+    setRoute(null);
+    setMarkers([]);
+    setPagesData(null);
+    setSettings(DEFAULT_SETTINGS);
+    toast.info("Strip map cleared", { description: "Fresh form — build a new road or send pins from the Explorer Map." });
   };
 
   const doBuildArea = async () => {
@@ -629,6 +652,7 @@ function MapCreator() {
             onRevokeShare={onRevokeShare} onTogglePlace={onTogglePlace} onTogglePlaces={onTogglePlaces}
             onDuplicateProject={onDuplicateProject}
             onLoadDemoPack={loadDemoPack}
+            onClearStrip={onClearStrip}
           />
           )}
           {mapType === "area" && (

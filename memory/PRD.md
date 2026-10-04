@@ -146,6 +146,14 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - APP_VERSION "1.18.0" in /frontend/src/lib/version.js AND server.py (BUMP BOTH each iteration). GET /api/version returns {version, mode: cloud|desktop}. Header shows clickable "v1.18.0" → AboutDialog.jsx (app vs engine version, stale-build mismatch warning, OSM/Open-Meteo/Nominatim credits).
 - build_desktop.bat updated: pip installs now include pymupdf, qrcode, pillow; added --collect-all pymupdf (REQUIRED for new features in the .exe).
 
+## Iteration 19 (Jun 2026 — STRIP MAP PIN HAND-OFF REWORK, v1.19.0, self-tested: curl E2E + UI automation + PDF render)
+- Pins visible on strip: route stores has_start_pin/has_end_pin (route_builder); map_layout emits "pin" items (start@0 green #059669, end@max red #DC2626; start pin replaces generic zero flag); rendered in StripCanvas (teardrop glyph, data-testid strip-pin-start/end), pdf_render main loop + zoom boxes.
+- Range clipping between pins was pre-existing (verified: Tongass pins → 0→2.45mi, min=0).
+- Auto chain pick: with a start pin and multiple road candidates, route_builder picks the chain nearest the pin (no CandidatePicker popup).
+- Auto-build on send: POST /api/roadat (Nominatim reverse zoom=17 via overpass_client.revgeocode_road, cached) → sendPinsToStrip fills road+region and calls doBuild automatically; fallback toast when no road detected.
+- Clear button: clear-strip-btn (eraser icon beside Demo) resets form/route/markers/pages/settings.
+- NOTE: public Overpass mirrors were intermittently down during testing; builds of uncached roads can fail with 502 — existing retry toast covers it, succeeded when mirrors recovered.
+
 ## Backlog / Future (P1/P2)
 ### Approved next-session queue (Jun 2026 — see TOMORROW.md for full specs/decisions)
 - P0: Guide Book composer element toolkit — bullets, arrows, lines (widths), shapes (circle/square, sized+colored), drag to place, right-click duplicate, click-select to edit/delete (user request)

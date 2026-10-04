@@ -138,6 +138,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
             : it.kind === "speed" ? C.speed
             : it.kind === "asset" ? C.asset
             : it.kind === "zero" ? "#0F172A"
+            : it.kind === "pin" ? (it.pin === "end" ? "#DC2626" : "#059669")
             : (it.color || C.marker);
           return (
             <g key={ii}>
@@ -149,6 +150,8 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
                 </>
               ) : it.kind === "zero" ? (
                 <circle cx={x} cy={ly} r={5.5 * sc} fill="white" stroke={C.line} strokeWidth={2 * sc} />
+              ) : it.kind === "pin" ? (
+                <circle cx={x} cy={ly} r={5 * sc} fill={color} stroke="white" strokeWidth={1.2 * sc} />
               ) : it.kind === "speed" ? (
                 <rect x={x - 3 * sc} y={ly - 3 * sc} width={6 * sc} height={6 * sc} fill={color} stroke="white" strokeWidth={0.8} />
               ) : it.kind === "stream" ? (
@@ -156,7 +159,7 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
               ) : (
                 <circle cx={x} cy={ly} r={3.5 * sc} fill="white" stroke={color} strokeWidth={1.5 * sc} />
               )}
-              <text x={x} y={yl} fontSize={FSc(4.8)} fill={color} fontWeight={it.kind === "marker" || it.kind === "zero" ? "700" : "400"} textAnchor="middle" dy={dy}>
+              <text x={x} y={yl} fontSize={FSc(4.8)} fill={color} fontWeight={it.kind === "marker" || it.kind === "zero" || it.kind === "pin" ? "700" : "400"} textAnchor="middle" dy={dy}>
                 {String(it.label || "").slice(0, 26)}
               </text>
             </g>
@@ -209,6 +212,20 @@ function PageSvg({ page, settings, roadName, region, nPages, onRouteClick, onMar
       els.push(<circle key={`${key}-c`} cx={px} cy={py} r={9 * sc} fill="white" stroke={C.line} strokeWidth={3 * sc} />);
       els.push(
         <text key={key} x={lx} y={ly} fontSize={FSc(8.5)} fontWeight="700" fill="#0F172A" textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
+          {it.label}
+        </text>
+      );
+      return;
+    }
+    if (it.kind === "pin") {
+      const c = it.pin === "end" ? "#DC2626" : "#059669";
+      const [px, py] = xy(t, 0);
+      els.push(perp(0, uLab * 0.82, c, null, 1.2));
+      els.push(<polygon key={`${key}-tip`} points={`${px - 5 * sc},${py - 10 * sc} ${px + 5 * sc},${py - 10 * sc} ${px},${py}`} fill={c} />);
+      els.push(<circle key={`${key}-head`} data-testid={`strip-pin-${it.pin}`} cx={px} cy={py - 13 * sc} r={7.5 * sc} fill={c} stroke="white" strokeWidth={1.6 * sc} />);
+      els.push(<circle key={`${key}-dot`} cx={px} cy={py - 13 * sc} r={2.8 * sc} fill="white" />);
+      els.push(
+        <text key={key} x={lx} y={ly} fontSize={FSc(8.5)} fontWeight="700" fill={c} textAnchor={textAnchor(sgn)} dy={dyFor(sgn)}>
           {it.label}
         </text>
       );

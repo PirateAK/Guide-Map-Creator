@@ -19,7 +19,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from geometry import cumulative_miles, project_point
 from map_layout import build_page, compute_pages
-from overpass_client import geocode, revgeocode
+from overpass_client import geocode, revgeocode, revgeocode_road
 from pdf_render import render_book, render_pdf
 from book_render import render_book_pdf
 from places import find_places, find_places_in_area
@@ -31,7 +31,7 @@ from db_conn import get_client_db
 
 client, db = get_client_db()
 
-APP_VERSION = "1.18.0"
+APP_VERSION = "1.19.0"
 
 app = FastAPI(title="Linear Guide Map Creator")
 api = APIRouter(prefix="/api")
@@ -814,6 +814,15 @@ class CaptureRequest(BaseModel):
     height: int = 800
     pins: dict = {}
     decorations: bool = True
+
+
+@api.post("/roadat")
+def roadat_endpoint(req: Point):
+    try:
+        r = revgeocode_road(req.lat, req.lon)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Road lookup failed: {e}")
+    return r or {"road": "", "region": ""}
 
 
 @api.get("/version")
