@@ -31,7 +31,7 @@ from db_conn import get_client_db
 
 client, db = get_client_db()
 
-APP_VERSION = "1.19.0"
+APP_VERSION = "1.20.0"
 
 app = FastAPI(title="Linear Guide Map Creator")
 api = APIRouter(prefix="/api")

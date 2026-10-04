@@ -154,6 +154,12 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Clear button: clear-strip-btn (eraser icon beside Demo) resets form/route/markers/pages/settings.
 - NOTE: public Overpass mirrors were intermittently down during testing; builds of uncached roads can fail with 502 — existing retry toast covers it, succeeded when mirrors recovered.
 
+## Iteration 20 (Jun 2026 — COMPOSER TOOLKIT, v1.20.0, self-tested: PDF pixel render + UI automation)
+- New block kind "shape": line/arrow (length w, rot 0/90/180/270, color, stroke_w pt) and circle/rect (w, h, color, stroke_w, fill bool). Insert row in composer (insert-line/arrow/circle/rect-btn). SVG preview in SheetEditor; matplotlib render in book_render (annotate -|> arrows, Ellipse/Rectangle patches, aspect-corrected rotation & circles).
+- Bullet lists: `bullets` flag on text blocks; List-icon toggle (bullets-toggle) in composer; "• " line prefixes in preview + PDF.
+- Selection toolbar for shapes: color picker (shape-color-input), thickness slider (shape-stroke-slider), H slider + Fill toggle (circle/rect), Rotate 90° (line/arrow). Duplicate: right-click ANY block (onContextMenu) or toolbar button (block-duplicate-btn); offsets +0.04.
+- Verified: PDF cover with all 7 element types rendered exactly; UI insert/select/duplicate/delete flows pass; demo book cover restored after tests.
+
 ## Backlog / Future (P1/P2)
 ### Approved next-session queue (Jun 2026 — see TOMORROW.md for full specs/decisions)
 - P0: Guide Book composer element toolkit — bullets, arrows, lines (widths), shapes (circle/square, sized+colored), drag to place, right-click duplicate, click-select to edit/delete (user request)
