@@ -4,8 +4,9 @@ import { Label } from "./ui/label";
 import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Separator } from "./ui/separator";
-import { BookOpen, Loader2, Plus, Trash2, Download, Printer, ArrowLeft, FileText, Map as MapIcon, BookCopy, QrCode, Handshake, BarChart3 } from "lucide-react";
-import { qrPngUrl } from "../lib/api";
+import { BookOpen, Loader2, Plus, Trash2, Download, Printer, ArrowLeft, FileText, Map as MapIcon, BookCopy, QrCode, Handshake, BarChart3, Link2 } from "lucide-react";
+import { toast } from "sonner";
+import { qrPngUrl, publishStatus } from "../lib/api";
 import { TrackStatsDialog } from "./TrackStats";
 import { PublishButton } from "./PublishDialog";
 
@@ -129,6 +130,23 @@ export const BookPanel = ({ bookState }) => {
         </Label>
         <Input data-testid="qr-url-input" placeholder="https://link-to-your-digital-guide.com"
           value={qr.url || ""} onChange={(e) => setQr({ url: e.target.value })} />
+        <button type="button" data-testid="use-published-link-btn"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
+          onClick={async () => {
+            try {
+              const s = await publishStatus(book.id);
+              if (s.published) {
+                setQr({ url: `${window.location.origin}/guide/${s.token}` });
+                toast.success("QR stamp wired to your published guide", { description: "Scans now open this book's public page." });
+              } else {
+                toast.info("Publish this book first", { description: 'Hit "Publish online" below, then tap this again.' });
+              }
+            } catch {
+              toast.error("Sign in required", { description: "Sign in (top right), publish the book, then try again." });
+            }
+          }}>
+          <Link2 size={12} /> Use my published guide link
+        </button>
         {(qr.url || "").trim() && (
           <>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">

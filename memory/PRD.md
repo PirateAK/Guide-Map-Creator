@@ -167,6 +167,11 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Publish online: POST/GET-status/DELETE /api/books/{bid}/publish (auth), public GET /api/guides/{token} (+views) and /pdf (+downloads), cover thumb via book_render.render_cover_png. Frontend: AuthContext/AuthDialog/AuthCallback (useLocation hash session_id routing), AccountMenu (My published guides dialog), PublishDialog (PublishButton in BookPanel), /guide/:token GuidePage. Demo publish token f1bac96c60.
 - Docs: /app/auth_testing.md, /app/memory/test_credentials.md updated.
 
+## Iteration 22 (Jun 2026 — HELP TAB + AUTO QR WIRE-UP, v1.22.0, self-tested via UI automation)
+- "Use my published guide link" button (use-published-link-btn) in BookPanel QR stamp section: fetches publish-status, sets qr.url to {origin}/guide/{token}; toasts guide sign-in/publish-first paths.
+- Help tab (tab-help, lifebuoy icon in sidebar tab row): HelpPanel.jsx in main area — accordion guide covering quick start, strip pins, composer, QR/sponsor sales, scan tracking/reports, publishing, offline/thumb-drive, troubleshooting.
+- PENDING: production deploy awaiting user's "confirm deploy" (50 ECU first-deploy charge).
+
 ## Backlog / Future (P1/P2)
 ### Approved next-session queue (Jun 2026 — see TOMORROW.md for full specs/decisions)
 - P0: Guide Book composer element toolkit — bullets, arrows, lines (widths), shapes (circle/square, sized+colored), drag to place, right-click duplicate, click-select to edit/delete (user request)

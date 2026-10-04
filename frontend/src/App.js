@@ -4,7 +4,7 @@ import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 import { Button } from "./components/ui/button";
-import { DatabaseZap, Download, Loader2, Map as MapIcon, Printer, Route as RouteIcon, TriangleAlert, WifiOff, BookOpen } from "lucide-react";
+import { DatabaseZap, Download, Loader2, Map as MapIcon, Printer, Route as RouteIcon, TriangleAlert, WifiOff, BookOpen, LifeBuoy } from "lucide-react";
 import { ControlPanel } from "./components/ControlPanel";
 import { StripCanvas } from "./components/StripCanvas";
 import { MarkerEditor } from "./components/MarkerEditor";
@@ -20,6 +20,7 @@ import { AboutDialog } from "./components/AboutDialog";
 import { useBook } from "./hooks/useBook";
 import SharePage from "./pages/SharePage";
 import GuidePage from "./pages/GuidePage";
+import HelpPanel from "./components/HelpPanel";
 import { AuthProvider } from "./context/AuthContext";
 import { AuthCallback } from "./components/AuthCallback";
 import { AccountMenu } from "./components/AccountMenu";
@@ -651,6 +652,17 @@ function MapCreator() {
             >
               <DatabaseZap size={15} /> Offline Data
             </button>
+            <button
+              type="button"
+              data-testid="tab-help"
+              title="Help & workflow guide"
+              onClick={() => setMapType("help")}
+              className={`px-3 flex items-center justify-center py-2.5 text-sm font-semibold transition-colors ${
+                mapType === "help" ? "bg-white text-blue-700 border-b-2 border-blue-600" : "bg-slate-50 text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <LifeBuoy size={15} />
+            </button>
           </div>
           <div className="flex-1 min-h-0 overflow-hidden">
           {mapType === "strip" && (
@@ -683,6 +695,14 @@ function MapCreator() {
           />
           )}
           {mapType === "offline" && <OfflinePanel />}
+          {mapType === "help" && (
+            <div className="p-4 space-y-2">
+              <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-1.5">
+                <p className="text-sm font-bold text-slate-800 flex items-center gap-1.5"><LifeBuoy size={15} className="text-blue-600" /> Help & workflow guide</p>
+                <p className="text-xs text-slate-500">Step-by-step instructions for every part of the app are on the right — from dropping pins to selling sponsor QR placements and publishing guides online.</p>
+              </div>
+            </div>
+          )}
           {mapType === "book" && <BookPanel bookState={bookState} />}
           </div>
         </aside>
@@ -692,6 +712,7 @@ function MapCreator() {
             <ExplorerMap onUseArea={useAreaCenter} onSendToStrip={sendPinsToStrip} />
           </div>
           {mapType === "book" && <BookCanvas bookState={bookState} projects={projects} />}
+          {mapType === "help" && <HelpPanel />}
           {mapType === "offline" && (
             <div className="h-full flex flex-col items-center justify-center text-center gap-4" data-testid="offline-info-state">
               <div className="h-16 w-16 rounded-full bg-white border border-slate-200 flex items-center justify-center text-blue-600 shadow-sm">

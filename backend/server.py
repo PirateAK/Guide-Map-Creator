@@ -33,7 +33,7 @@ from auth import auth_router, get_current_user, seed_creator
 
 client, db = get_client_db()
 
-APP_VERSION = "1.21.0"
+APP_VERSION = "1.22.0"
 
 app = FastAPI(title="Linear Guide Map Creator")
 api = APIRouter(prefix="/api")
