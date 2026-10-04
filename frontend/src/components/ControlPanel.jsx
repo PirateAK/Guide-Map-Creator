@@ -8,7 +8,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./
 import { Separator } from "./ui/separator";
 import { Checkbox } from "./ui/checkbox";
 import { Slider } from "./ui/slider";
-import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download, CopyPlus, Sparkles, ZoomIn, Plus, MapPinned } from "lucide-react";
+import { Loader2, MapPin, Search, Milestone, Trash2, FolderOpen, Save, BookOpen, Link2, Link2Off, Upload, Download, CopyPlus, Sparkles, ZoomIn, Plus, MapPinned, Eraser } from "lucide-react";
 import { ICON_LABELS, THEME_COLOR_KEYS, COLORS } from "../lib/mapTheme";
 import { geocodePlace } from "../lib/api";
 import { toast } from "sonner";
@@ -45,7 +45,7 @@ export const ControlPanel = ({
   markers, onEditMarker, onDeleteMarker,
   projects, onSaveProject, onLoadProject, onDeleteProject, savingProject,
   onBatchExport, batchExporting, onShareProject, onExportProjects, onImportProjects, onRevokeShare,
-  onTogglePlace, onTogglePlaces, onDuplicateProject, onLoadDemoPack,
+  onTogglePlace, onTogglePlaces, onDuplicateProject, onLoadDemoPack, onClearStrip,
 }) => {
   const [address, setAddress] = useState("");
   const [mileVal, setMileVal] = useState("");
@@ -142,6 +142,10 @@ export const ControlPanel = ({
             </Button>
             <Button variant="outline" data-testid="load-demo-btn" onClick={onLoadDemo} disabled={building}>
               Demo: AK-7
+            </Button>
+            <Button variant="outline" size="icon" title="Clear everything — start a new strip" data-testid="clear-strip-btn"
+              onClick={onClearStrip} disabled={building}>
+              <Eraser className="h-4 w-4 text-slate-500" />
             </Button>
           </div>
         </div>

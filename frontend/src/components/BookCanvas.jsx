@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import {
   ChevronLeft, ChevronRight, ImagePlus, Trash2, BookOpen, FileText, Map as MapIcon, BookCopy,
   Check, CornerRightDown, AlignCenterHorizontal, AlignCenterVertical, Crosshair, StretchHorizontal, Camera, QrCode, Handshake,
+  List, Minus, MoveRight, Circle as CircleIcon, Square as SquareIcon, RotateCw, CopyPlus,
 } from "lucide-react";
 import { FONT_STACKS } from "../lib/mapTheme";
 import { CaptureLibrary } from "./CaptureLibrary";
@@ -17,7 +18,14 @@ import { qrPngUrl, createTrackLink, updateTrackLink, scanUrl } from "../lib/api"
 const PAGE_IN = { letter: [8.5, 11], book: [6, 9] };
 const TEXT_PT = { title: 26, heading: 15, body: 9.5 };
 const newId = () => Math.random().toString(36).slice(2, 10);
-const DRAFT0 = { text: "", size: "body", align: "left", color: "#0F172A" };
+const DRAFT0 = { text: "", size: "body", align: "left", color: "#0F172A", bullets: false };
+
+const bulletize = (text) => String(text || "").split("\n").map((l) => (l.trim() ? `• ${l}` : l)).join("\n");
+
+const SHAPE_DEFAULTS = (shape, sw, sh) => {
+  if (shape === "line" || shape === "arrow") return { shape, x: 0.3, y: 0.45, w: 0.35, rot: 0, color: "#0F172A", stroke_w: 2 };
+  return { shape, x: 0.38, y: 0.35, w: 0.22, h: 0.22 * (sw / sh), color: "#2563EB", stroke_w: 2, fill: false };
+};
 
 function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
   const sheetRef = useRef(null);
@@ -52,6 +60,20 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
     setBlocks((cur) => [...cur, b]);
     setDraft(DRAFT0);
     setSel(b.id);
+  };
+
+  const addShape = (shape) => {
+    const b = { id: newId(), kind: "shape", ...SHAPE_DEFAULTS(shape, sw, sh) };
+    setBlocks((cur) => [...cur, b]);
+    setSel(b.id);
+  };
+
+  const dupe = (e, b) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const nb = { ...b, id: newId(), x: Math.min(0.9, b.x + 0.04), y: Math.min(0.92, b.y + 0.04) };
+    setBlocks((cur) => [...cur, nb]);
+    setSel(nb.id);
   };
 
   const startDrag = (e, b) => {
@@ -135,6 +157,13 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
           </Select>
           <input type="color" data-testid="block-color-input" className="h-7 w-9 cursor-pointer rounded border border-slate-200 p-0.5"
             value={comp.color || "#0F172A"} onChange={(e) => setComp({ color: e.target.value })} />
+          <button type="button" data-testid="bullets-toggle" title="Bullet list"
+            className={`h-8 w-8 inline-flex items-center justify-center rounded-md border transition-colors ${
+              comp.bullets ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-300 text-slate-500 hover:border-slate-400"
+            }`}
+            onClick={() => setComp({ bullets: !comp.bullets })}>
+            <List size={14} />
+          </button>
           <div className="flex-1" />
           <Button variant="outline" size="sm" className="text-xs" data-testid="add-image-btn"
             onClick={() => document.getElementById("book-image-file").click()}>
@@ -162,6 +191,17 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
         </div>
         <input id="book-image-file" data-testid="book-image-file" type="file" accept="image/*" className="hidden"
           onChange={(e) => { if (e.target.files?.[0]) addImage(e.target.files[0]); e.target.value = ""; }} />
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+          <span className="text-[11px] font-semibold text-slate-500">Insert:</span>
+          {[["line", "Line", Minus], ["arrow", "Arrow", MoveRight], ["circle", "Circle", CircleIcon], ["rect", "Square", SquareIcon]].map(([s, label, Icon]) => (
+            <button key={s} type="button" data-testid={`insert-${s}-btn`}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:border-blue-400 hover:text-blue-700 transition-colors"
+              onClick={() => addShape(s)}>
+              <Icon size={13} /> {label}
+            </button>
+          ))}
+          <span className="text-[10px] text-slate-400 ml-auto hidden sm:inline">Tip: right-click any element to duplicate it</span>
+        </div>
       </div>
 
       <CaptureLibrary open={capOpen} onClose={() => setCapOpen(false)}
@@ -190,10 +230,20 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
               <Input data-testid="qr-block-caption-input" placeholder="Scan for Joe's Diner — 2 blocks ahead"
                 value={qrForm?.caption || ""} onChange={(e) => setQrForm((f) => ({ ...f, caption: e.target.value }))} />
             </div>
+            <div className="flex items-center gap-2">
+              <div className="space-y-1 flex-1">
+                <p className="text-xs font-semibold text-slate-600">Brand color</p>
+                <div className="flex items-center gap-2">
+                  <input type="color" data-testid="qr-color-input" className="h-8 w-10 cursor-pointer rounded border border-slate-200 p-0.5"
+                    value={qrForm?.qr_color || "#000000"} onChange={(e) => setQrForm((f) => ({ ...f, qr_color: e.target.value }))} />
+                  <span className="text-[10px] text-slate-400">Too-light colors are auto-darkened so the code stays scannable</span>
+                </div>
+              </div>
+            </div>
             {(qrForm?.url || "").trim() && (
               <div className="flex justify-center">
                 <div className="rounded-lg border border-slate-300 bg-white p-2 w-28">
-                  <img src={qrPngUrl(qrForm.url.trim())} alt="QR preview" className="w-full" />
+                  <img src={qrPngUrl(qrForm.url.trim(), qrForm?.qr_color)} alt="QR preview" className="w-full" />
                   {(qrForm?.caption || "").trim() && <p className="text-center text-[9px] text-slate-500 leading-tight mt-0.5">{qrForm.caption}</p>}
                 </div>
               </div>
@@ -211,7 +261,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
               onClick={async () => {
                 const url = qrForm.url.trim();
                 const caption = (qrForm.caption || "").trim();
-                let fields = { url, caption, target_url: null, track_id: null };
+                let fields = { url, caption, target_url: null, track_id: null, qr_color: qrForm.qr_color || "#000000" };
                 if (qrForm.tracked) {
                   setQrSaving(true);
                   try {
@@ -219,7 +269,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
                     let tid = qrForm.track_id;
                     if (tid) await updateTrackLink(tid, { url, label });
                     else tid = (await createTrackLink({ url, label })).id;
-                    fields = { url: scanUrl(tid), caption, target_url: url, track_id: tid };
+                    fields = { url: scanUrl(tid), caption, target_url: url, track_id: tid, qr_color: qrForm.qr_color || "#000000" };
                   } catch (e) {
                     toast.error("Could not create the tracking link", { description: e.response?.data?.detail || e.message });
                     setQrSaving(false);
@@ -245,7 +295,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
 
       {selBlock && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-blue-200 bg-blue-50/50 p-2 shadow-sm" data-testid="selection-toolbar">
-          <span className="text-[11px] font-semibold text-slate-600">{selBlock.kind === "image" ? "Image" : selBlock.kind === "qr" ? "QR code" : "Text"} selected — drag it, or:</span>
+          <span className="text-[11px] font-semibold text-slate-600">{selBlock.kind === "image" ? "Image" : selBlock.kind === "qr" ? "QR code" : selBlock.kind === "shape" ? ({ line: "Line", arrow: "Arrow", circle: "Circle", rect: "Square" }[selBlock.shape] || "Shape") : "Text"} selected — drag it, or:</span>
           <button type="button" className={presetBtn} title="Center horizontally" data-testid="center-h-btn"
             onClick={() => patch(sel, centerH())}><AlignCenterHorizontal size={15} /></button>
           <button type="button" className={presetBtn} title="Center vertically" data-testid="center-v-btn"
@@ -264,10 +314,44 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
           </div>
           {selBlock.kind === "qr" && (
             <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" data-testid="edit-qr-btn"
-              onClick={() => setQrForm({ id: sel, url: selBlock.target_url || selBlock.url || "", caption: selBlock.caption || "", tracked: !!selBlock.track_id, track_id: selBlock.track_id || null })}>
+              onClick={() => setQrForm({ id: sel, url: selBlock.target_url || selBlock.url || "", caption: selBlock.caption || "", tracked: !!selBlock.track_id, track_id: selBlock.track_id || null, qr_color: selBlock.qr_color || "#000000" })}>
               Edit URL / caption
             </button>
           )}
+          {selBlock.kind === "shape" && (
+            <>
+              <input type="color" data-testid="shape-color-input" className="h-7 w-9 cursor-pointer rounded border border-slate-200 p-0.5"
+                value={selBlock.color || "#0F172A"} onChange={(e) => patch(sel, { color: e.target.value })} />
+              <div className="flex items-center gap-1.5 w-24" title="Line thickness">
+                <span className="text-[10px] text-slate-500">T</span>
+                <Slider data-testid="shape-stroke-slider" value={[selBlock.stroke_w || 2]} min={1} max={10} step={0.5}
+                  onValueChange={([v]) => patch(sel, { stroke_w: v })} />
+              </div>
+              {(selBlock.shape === "circle" || selBlock.shape === "rect") && (
+                <>
+                  <div className="flex items-center gap-1.5 w-24" title="Height">
+                    <span className="text-[10px] text-slate-500">H</span>
+                    <Slider data-testid="shape-height-slider" value={[Math.round((selBlock.h || 0.2) * 100)]} min={3} max={90} step={1}
+                      onValueChange={([v]) => patch(sel, { h: v / 100 })} />
+                  </div>
+                  <label className="flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer select-none" data-testid="shape-fill-toggle">
+                    <input type="checkbox" className="accent-blue-600" checked={!!selBlock.fill}
+                      onChange={(e) => patch(sel, { fill: e.target.checked })} /> Fill
+                  </label>
+                </>
+              )}
+              {(selBlock.shape === "line" || selBlock.shape === "arrow") && (
+                <button type="button" className={presetBtn} title="Rotate 90°" data-testid="shape-rotate-btn"
+                  onClick={() => patch(sel, { rot: ((selBlock.rot || 0) + 90) % 360 })}>
+                  <RotateCw size={15} />
+                </button>
+              )}
+            </>
+          )}
+          <button type="button" className={presetBtn} title="Duplicate" data-testid="block-duplicate-btn"
+            onClick={(e) => dupe(e, selBlock)}>
+            <CopyPlus size={15} />
+          </button>
           <div className="flex-1" />
           <button type="button" className="text-slate-400 hover:text-red-600" title="Delete element" data-testid="block-delete-btn"
             onClick={() => { setBlocks((cur) => cur.filter((b) => b.id !== sel)); setSel(null); }}>
@@ -291,13 +375,41 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
         {blocks.map((b) => {
           const common = { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%` };
           const ring = sel === b.id ? "ring-2 ring-blue-500 ring-offset-1" : "hover:ring-1 hover:ring-blue-300";
+          if (b.kind === "shape") {
+            const stroke = Math.max(1, (b.stroke_w || 2) * pxPerPt);
+            const isLin = b.shape === "line" || b.shape === "arrow";
+            const sheetH = W * (sh / sw);
+            const hFrac = isLin ? Math.max(0.028, ((b.stroke_w || 2) * 2.5) / (sh * 72)) : (b.h || 0.2);
+            const pw = Math.max(4, b.w * W);
+            const ph = Math.max(4, hFrac * sheetH);
+            const col = b.color || "#0F172A";
+            const ah = Math.max(6, stroke * 3.5);
+            return (
+              <div key={b.id} data-testid={`block-${b.id}`}
+                className={`absolute cursor-grab ${ring}`}
+                style={{ ...common, height: `${hFrac * 100}%`, transform: b.rot ? `rotate(${b.rot}deg)` : undefined }}
+                onPointerDown={(e) => startDrag(e, b)} onContextMenu={(e) => dupe(e, b)}>
+                <svg width={pw} height={ph} style={{ display: "block", overflow: "visible" }}>
+                  {b.shape === "line" && <line x1={stroke / 2} y1={ph / 2} x2={pw - stroke / 2} y2={ph / 2} stroke={col} strokeWidth={stroke} strokeLinecap="round" />}
+                  {b.shape === "arrow" && (
+                    <>
+                      <line x1={stroke / 2} y1={ph / 2} x2={pw - ah} y2={ph / 2} stroke={col} strokeWidth={stroke} strokeLinecap="round" />
+                      <polygon points={`${pw},${ph / 2} ${pw - ah},${ph / 2 - ah * 0.6} ${pw - ah},${ph / 2 + ah * 0.6}`} fill={col} />
+                    </>
+                  )}
+                  {b.shape === "circle" && <ellipse cx={pw / 2} cy={ph / 2} rx={Math.max(2, pw / 2 - stroke / 2)} ry={Math.max(2, ph / 2 - stroke / 2)} fill={b.fill ? col : "none"} stroke={col} strokeWidth={stroke} />}
+                  {b.shape === "rect" && <rect x={stroke / 2} y={stroke / 2} width={Math.max(2, pw - stroke)} height={Math.max(2, ph - stroke)} fill={b.fill ? col : "none"} stroke={col} strokeWidth={stroke} />}
+                </svg>
+              </div>
+            );
+          }
           if (b.kind === "qr") {
             return (
               <div key={b.id} data-testid={`block-${b.id}`}
                 className={`absolute cursor-grab rounded-lg border border-slate-300 bg-white ${ring}`}
                 style={{ ...common, padding: Math.max(3, b.w * W * 0.06) }}
-                onPointerDown={(e) => startDrag(e, b)}>
-                <img src={qrPngUrl(b.url || " ")} alt="QR" draggable={false} className="w-full pointer-events-none" />
+                onPointerDown={(e) => startDrag(e, b)} onContextMenu={(e) => dupe(e, b)}>
+                <img src={qrPngUrl(b.url || " ", b.qr_color)} alt="QR" draggable={false} className="w-full pointer-events-none" />
                 {(b.caption || "").trim() && (
                   <p className="text-center pointer-events-none" style={{ fontSize: Math.max(6, 7.5 * pxPerPt), lineHeight: 1.25, color: "#475569" }}>
                     {b.caption}
@@ -311,7 +423,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
               <img key={b.id} src={b.data} alt="" draggable={false} data-testid={`block-${b.id}`}
                 className={`absolute cursor-grab object-fill ${ring}`}
                 style={{ ...common, height: `${b.h * 100}%` }}
-                onPointerDown={(e) => startDrag(e, b)} />
+                onPointerDown={(e) => startDrag(e, b)} onContextMenu={(e) => dupe(e, b)} />
             );
           }
           return (
@@ -325,8 +437,8 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
                 textAlign: b.align || "left",
                 fontWeight: b.size === "title" ? 700 : 400,
               }}
-              onPointerDown={(e) => startDrag(e, b)}>
-              {b.text}
+              onPointerDown={(e) => startDrag(e, b)} onContextMenu={(e) => dupe(e, b)}>
+              {b.bullets ? bulletize(b.text) : b.text}
             </div>
           );
         })}
@@ -435,7 +547,7 @@ export const BookCanvas = ({ bookState, projects }) => {
         const entries = [];
         const scan = (blocks, label) => (blocks || []).forEach((b) => {
           if (b.kind === "qr" && (b.url || "").trim()) {
-            entries.push({ url: b.url, caption: (b.caption || "").trim(), target: b.target_url || b.url, page: label });
+            entries.push({ url: b.url, caption: (b.caption || "").trim(), target: b.target_url || b.url, page: label, color: b.qr_color });
           }
         });
         scan(book.front_cover?.blocks, "Cover");
@@ -457,7 +569,7 @@ export const BookCanvas = ({ bookState, projects }) => {
             <div className="space-y-2 overflow-hidden">
               {entries.slice(0, 10).map((e, i) => (
                 <div key={i} className="flex items-center gap-3 border-b border-slate-100 pb-2" data-testid={`sponsor-entry-${i}`}>
-                  <img src={qrPngUrl(e.url)} alt="QR" className="h-12 w-12 shrink-0" />
+                  <img src={qrPngUrl(e.url, e.color)} alt="QR" className="h-12 w-12 shrink-0" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-slate-800">{e.caption || hostOf(e.target)}</p>
                     <p className="truncate text-[10px] text-slate-500">{hostOf(e.target)} · {e.page}</p>

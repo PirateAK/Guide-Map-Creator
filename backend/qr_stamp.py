@@ -5,8 +5,22 @@ import qrcode
 import pymupdf as fitz
 
 
-def qr_png_bytes(url, box_size=12, border=2):
-    img = qrcode.make(url, box_size=box_size, border=border)
+def _safe_fill(color):
+    try:
+        c = (color or "#000000").lstrip("#")
+        r, g, b = int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+    except Exception:
+        return "#000000"
+    while (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.45:
+        r, g, b = int(r * 0.8), int(g * 0.8), int(b * 0.8)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def qr_png_bytes(url, box_size=12, border=2, fill="#000000"):
+    q = qrcode.QRCode(box_size=box_size, border=border, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    q.add_data(url)
+    q.make(fit=True)
+    img = q.make_image(fill_color=_safe_fill(fill), back_color="white").convert("RGB")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()

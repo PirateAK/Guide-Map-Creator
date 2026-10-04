@@ -7,6 +7,7 @@ import { Separator } from "./ui/separator";
 import { BookOpen, Loader2, Plus, Trash2, Download, Printer, ArrowLeft, FileText, Map as MapIcon, BookCopy, QrCode, Handshake, BarChart3 } from "lucide-react";
 import { qrPngUrl } from "../lib/api";
 import { TrackStatsDialog } from "./TrackStats";
+import { PublishButton } from "./PublishDialog";
 
 const SIZE_LABELS = { book: "Guide book 6 × 9", letter: "Letter 8.5 × 11" };
 
@@ -165,6 +166,7 @@ export const BookPanel = ({ bookState }) => {
           Export print-ready PDF
         </Button>
         <p className="text-[11px] text-slate-400">Print-ready pads interior pages so the back cover lands on the back — hand it straight to your local printer.</p>
+        <PublishButton bookId={book.id} />
         <Button variant="outline" className="w-full border-slate-300 text-slate-700" data-testid="scan-stats-btn-open"
           onClick={() => setStatsOpen(true)}>
           <BarChart3 className="mr-2 h-4 w-4 text-blue-600" /> QR scan stats

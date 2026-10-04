@@ -390,6 +390,16 @@ def build_route(region, road_name, start_landmark=None, end_landmark=None, chain
                if chain_len(c) >= max(1.0, 0.25 * chain_len(chains[0]))]
     if chain_index is not None and 0 <= chain_index < len(chains):
         chain = chains[chain_index]
+    elif len(sizable) > 1 and start_point and start_point.get("lat") is not None:
+        # a start pin disambiguates: pick the chain nearest the pin
+        sp = (float(start_point["lat"]), float(start_point["lon"]))
+        best_i, best_d = sizable[0], float("inf")
+        for i in sizable[:6]:
+            c_pts, _, _ = flatten_chain(chains[i])
+            d = min((p[0] - sp[0]) ** 2 + (p[1] - sp[1]) ** 2 for p in c_pts[::5] or c_pts)
+            if d < best_d:
+                best_i, best_d = i, d
+        chain = chains[best_i]
     elif len(sizable) > 1:
         candidates = []
         for i in sizable[:6]:
@@ -514,6 +524,8 @@ def build_route(region, road_name, start_landmark=None, end_landmark=None, chain
         "region": region,
         "zero_label": zero_label or "Start",
         "end_label": end_landmark or ("End pin" if end_point else None),
+        "has_start_pin": bool(start_point and start_point.get("lat") is not None),
+        "has_end_pin": bool(end_point and end_point.get("lat") is not None),
         "min_mile": round(min_mile, 3),
         "max_mile": round(max_mile, 3),
         "total_miles": round(max_mile - min_mile, 2),

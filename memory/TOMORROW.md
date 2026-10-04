@@ -1,5 +1,13 @@
 # Next Session Queue (Guide Map Creator)
 
+## P0 — Guide Book composer element toolkit (user request, queued)
+More tools/elements to place on a page while editing in the Guide Book tab:
+- **Bullet points** (bulleted list text block)
+- **Arrows** and **lines** of different widths
+- **Basic shapes**: circle, square (and similar) — resizable and colorable (fill/outline)
+- Interactions: after picking an element, **drag it into position**; **right-click an element to spawn another copy** to place elsewhere; **click to select/highlight** then edit (color/size/width) or delete
+- Implementation notes: new block kinds ("shape": {shape: circle|rect|line|arrow, color, stroke_w, w, h, rotation?}, bullets as text block variant with list markers). Must render identically in SheetEditor preview AND book_render._emit_blocks (matplotlib patches: Circle/Rectangle/FancyArrow/Line2D). Reuse existing drag/select/slider toolbar; add color + stroke-width controls; context-menu (onContextMenu) for duplicate.
+
 ## P0 — Approved queue (user confirmed Jun 2026, build next session)
 1. **Custom QR Colors** — sponsor QR codes take brand colors with a scannability guard
    (keep fill dark enough / contrast check; color picker in Add QR dialog; color stored on block;

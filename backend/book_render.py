@@ -50,7 +50,7 @@ def _emit_blocks(pdf, blocks, figsize):
                 from PIL import Image
                 from matplotlib.patches import FancyBboxPatch
                 from qr_stamp import qr_png_bytes
-                qr_img = Image.open(io.BytesIO(qr_png_bytes(b["url"].strip())))
+                qr_img = Image.open(io.BytesIO(qr_png_bytes(b["url"].strip(), fill=b.get("qr_color") or "#000000")))
                 figw, figh = figsize
                 qr_h = w * figw / figh
                 caption = (b.get("caption") or "").strip()
@@ -82,11 +82,48 @@ def _emit_blocks(pdf, blocks, figsize):
                 ax.imshow(img, extent=(x, x + w, 1 - y - h, 1 - y), aspect="auto", zorder=1)
             except Exception:
                 continue
+        elif b.get("kind") == "shape":
+            try:
+                import math as _m
+                from matplotlib.patches import Ellipse, Rectangle
+                shape = b.get("shape")
+                color = b.get("color") or "#0F172A"
+                lw = float(b.get("stroke_w") or 2)
+                figw, figh = figsize
+                if shape in ("line", "arrow"):
+                    rot = int(b.get("rot") or 0) % 360
+                    hbox = max(0.028, lw * 2.5 / (figh * 72))
+                    cxp, cyp = x + w / 2, 1 - y - hbox / 2
+                    th = _m.radians(rot)
+                    dx = (w / 2) * _m.cos(th)
+                    dy = -(w / 2) * _m.sin(th) * (figw / figh)
+                    p1, p2 = (cxp - dx, cyp - dy), (cxp + dx, cyp + dy)
+                    if shape == "arrow":
+                        ax.annotate("", xy=p2, xytext=p1,
+                                    arrowprops=dict(arrowstyle="-|>", color=color, lw=lw,
+                                                    mutation_scale=10 + lw * 3, shrinkA=0, shrinkB=0))
+                    else:
+                        ax.plot([p1[0], p2[0]], [p1[1], p2[1]], color=color, lw=lw,
+                                solid_capstyle="round", zorder=2)
+                else:
+                    h = float(b.get("h", 0.2))
+                    face = color if b.get("fill") else "none"
+                    if shape == "circle":
+                        ax.add_patch(Ellipse((x + w / 2, 1 - y - h / 2), w, h, facecolor=face,
+                                             edgecolor=color, lw=lw, zorder=2))
+                    else:
+                        ax.add_patch(Rectangle((x, 1 - y - h), w, h, facecolor=face,
+                                               edgecolor=color, lw=lw, zorder=2))
+            except Exception:
+                continue
         elif b.get("kind") == "text" and (b.get("text") or "").strip():
             fs = TEXT_PT.get(b.get("size"), 9.5)
             ha = "center" if b.get("align") == "center" else "left"
             tx = x + w / 2 if ha == "center" else x
-            ax.text(tx, 1 - y, _wrap(b["text"], w, figsize[0], fs), fontsize=fs,
+            txt = b["text"]
+            if b.get("bullets"):
+                txt = "\n".join((f"\u2022 {ln}" if ln.strip() else ln) for ln in txt.split("\n"))
+            ax.text(tx, 1 - y, _wrap(txt, w, figsize[0], fs), fontsize=fs,
                     color=b.get("color") or "#0F172A", ha=ha, va="top",
                     fontweight="bold" if b.get("size") == "title" else "normal",
                     linespacing=1.35, zorder=2)
@@ -108,7 +145,8 @@ def _sponsor_entries(book):
         for b in blocks or []:
             if b.get("kind") == "qr" and (b.get("url") or "").strip():
                 out.append({"url": b["url"].strip(), "caption": (b.get("caption") or "").strip(),
-                            "target": (b.get("target_url") or b.get("url")).strip(), "page": label})
+                            "target": (b.get("target_url") or b.get("url")).strip(), "page": label,
+                            "color": b.get("qr_color") or "#000000"})
     scan((book.get("front_cover") or {}).get("blocks"), "Cover")
     for i, p in enumerate(book.get("pages", [])):
         scan(p.get("blocks"), f"Page {i + 1}")
@@ -142,7 +180,7 @@ def _emit_sponsors(pdf, book, figsize):
         for i, e in enumerate(shown):
             y_top = top0 - i * row_h
             try:
-                img = Image.open(io.BytesIO(qr_png_bytes(e["url"])))
+                img = Image.open(io.BytesIO(qr_png_bytes(e["url"], fill=e.get("color") or "#000000")))
                 ax.imshow(img, extent=(0.08, 0.08 + qw, y_top - qh, y_top), aspect="auto", zorder=2)
             except Exception:
                 pass
@@ -158,6 +196,22 @@ def _emit_sponsors(pdf, book, figsize):
                     fontsize=7.5, ha="center", color="#94A3B8")
     pdf.savefig(fig)
     plt.close(fig)
+
+
+def render_cover_png(book):
+    """Small PNG preview of the front cover for the public guide page."""
+    import pymupdf
+    size = PAGE_SIZES.get(book.get("page_size", "book"), PAGE_SIZES["book"])
+    fam = FONT_FAMILIES.get(book.get("font"), "DejaVu Sans")
+    buf = io.BytesIO()
+    with plt.rc_context({"font.family": fam}), PdfPages(buf) as raw:
+        pdf = _CountingPdf(raw)
+        _emit_blocks(pdf, (book.get("front_cover") or {}).get("blocks"), size)
+    buf.seek(0)
+    doc = pymupdf.open("pdf", buf.read())
+    png = doc[0].get_pixmap(dpi=50).tobytes("png")
+    doc.close()
+    return "data:image/png;base64," + base64.b64encode(png).decode()
 
 
 def render_book_pdf(book, items, mode="digital"):
