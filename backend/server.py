@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import secrets
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ from dotenv import load_dotenv
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-from fastapi import FastAPI, APIRouter, HTTPException, Response
+from fastapi import FastAPI, APIRouter, HTTPException, Response, Depends
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.cors import CORSMiddleware
@@ -28,13 +29,23 @@ from area_render import render_area_pdf
 import region_cache
 from route_builder import BuildError, build_route
 from db_conn import get_client_db
+from auth import auth_router, get_current_user, seed_creator
 
 client, db = get_client_db()
 
-APP_VERSION = "1.20.0"
+APP_VERSION = "1.21.0"
 
 app = FastAPI(title="Linear Guide Map Creator")
 api = APIRouter(prefix="/api")
+app.include_router(auth_router)
+
+
+@app.on_event("startup")
+def _seed_auth():
+    try:
+        seed_creator()
+    except Exception:
+        logging.getLogger(__name__).exception("creator seed failed")
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -732,6 +743,14 @@ def delete_book(bid: str):
 @api.post("/books/{bid}/export")
 def export_book(bid: str, req: BookExportRequest):
     book = _get_book(bid)
+    pdf_bytes = render_book_pdf(book, _book_items(book), req.mode)
+    suffix = "_print_ready" if req.mode == "print" else ""
+    fname = book["name"].replace(" ", "_").lower() + suffix + ".pdf"
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
+def _book_items(book):
     items = []
     for page in book.get("pages", []):
         if page.get("type") == "map" and page.get("project_id"):
@@ -759,11 +778,91 @@ def export_book(bid: str, req: BookExportRequest):
             items.append({"kind": "sponsors"})
         else:
             items.append({"kind": "blocks", "blocks": page.get("blocks", [])})
-    pdf_bytes = render_book_pdf(book, items, req.mode)
-    suffix = "_print_ready" if req.mode == "print" else ""
-    fname = book["name"].replace(" ", "_").lower() + suffix + ".pdf"
+    return items
+
+
+class PublishRequest(BaseModel):
+    description: str = ""
+
+
+@api.post("/books/{bid}/publish")
+def publish_book(bid: str, req: PublishRequest, user: dict = Depends(get_current_user)):
+    book = _get_book(bid)
+    existing = db.published_guides.find_one({"book_id": bid})
+    if existing and existing.get("user_id") != user["id"]:
+        raise HTTPException(status_code=403, detail="This book was published by another account")
+    token = existing["_id"] if existing else secrets.token_hex(5)
+    try:
+        from book_render import render_cover_png
+        cover = render_cover_png(book)
+    except Exception:
+        cover = None
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"_id": token, "book_id": bid, "user_id": user["id"],
+           "creator_name": user.get("name") or user["email"],
+           "title": book["name"], "description": req.description.strip(), "cover": cover,
+           "views": existing.get("views", 0) if existing else 0,
+           "downloads": existing.get("downloads", 0) if existing else 0,
+           "published_at": existing.get("published_at", now) if existing else now, "updated_at": now}
+    db.published_guides.replace_one({"_id": token}, doc, upsert=True)
+    return {"token": token, "url_path": f"/guide/{token}"}
+
+
+@api.get("/books/{bid}/publish-status")
+def publish_status(bid: str, user: dict = Depends(get_current_user)):
+    doc = db.published_guides.find_one({"book_id": bid})
+    if not doc or doc.get("user_id") != user["id"]:
+        return {"published": False}
+    return {"published": True, "token": doc["_id"], "description": doc.get("description", ""),
+            "views": doc.get("views", 0), "downloads": doc.get("downloads", 0),
+            "published_at": doc.get("published_at")}
+
+
+@api.delete("/books/{bid}/publish")
+def unpublish_book(bid: str, user: dict = Depends(get_current_user)):
+    doc = db.published_guides.find_one({"book_id": bid})
+    if doc and doc.get("user_id") != user["id"]:
+        raise HTTPException(status_code=403, detail="Not your published guide")
+    if doc:
+        db.published_guides.delete_one({"_id": doc["_id"]})
+    return {"ok": True}
+
+
+@api.get("/my/guides")
+def my_guides(user: dict = Depends(get_current_user)):
+    out = []
+    for d in db.published_guides.find({"user_id": user["id"]}).sort("updated_at", -1).limit(100):
+        out.append({"token": d["_id"], "title": d.get("title"), "description": d.get("description", ""),
+                    "cover": d.get("cover"), "views": d.get("views", 0), "downloads": d.get("downloads", 0),
+                    "published_at": d.get("published_at"), "book_id": d.get("book_id")})
+    return out
+
+
+@api.get("/guides/{token}")
+def get_guide(token: str):
+    doc = db.published_guides.find_one({"_id": token})
+    if not doc:
+        raise HTTPException(status_code=404, detail="This guide is no longer published")
+    db.published_guides.update_one({"_id": token}, {"$set": {"views": doc.get("views", 0) + 1}})
+    return {"token": token, "title": doc.get("title"), "description": doc.get("description", ""),
+            "cover": doc.get("cover"), "creator_name": doc.get("creator_name", ""),
+            "views": doc.get("views", 0) + 1, "downloads": doc.get("downloads", 0),
+            "published_at": doc.get("published_at")}
+
+
+@api.get("/guides/{token}/pdf")
+def guide_pdf(token: str):
+    doc = db.published_guides.find_one({"_id": token})
+    if not doc:
+        raise HTTPException(status_code=404, detail="This guide is no longer published")
+    book = db.books.find_one({"_id": doc["book_id"]})
+    if not book:
+        raise HTTPException(status_code=404, detail="The creator removed this guide book")
+    pdf_bytes = render_book_pdf(book, _book_items(book), "digital")
+    db.published_guides.update_one({"_id": token}, {"$set": {"downloads": doc.get("downloads", 0) + 1}})
+    fname = (doc.get("title") or "guide").replace(" ", "_").lower() + ".pdf"
     return Response(content=pdf_bytes, media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+                    headers={"Content-Disposition": f'inline; filename="{fname}"'})
 
 
 @api.post("/projects")
@@ -831,9 +930,9 @@ def get_version():
 
 
 @api.get("/qr.png")
-def qr_preview(url: str):
+def qr_preview(url: str, color: str = "#000000"):
     from qr_stamp import qr_png_bytes
-    return Response(content=qr_png_bytes(url), media_type="image/png")
+    return Response(content=qr_png_bytes(url, fill=color), media_type="image/png")
 
 
 @api.post("/captures")
@@ -931,9 +1030,23 @@ def scan_redirect(tid: str):
     doc = db.track_links.find_one({"_id": tid})
     if not doc:
         raise HTTPException(status_code=404, detail="This link is no longer active")
+    now = datetime.now(timezone.utc).isoformat()
+    log = (doc.get("log") or [])[-1999:] + [now]
     db.track_links.update_one({"_id": tid}, {"$set": {"scans": doc.get("scans", 0) + 1,
-                                                      "last_scan": datetime.now(timezone.utc).isoformat()}})
+                                                      "last_scan": now, "log": log}})
     return RedirectResponse(url=doc["url"], status_code=302)
+
+
+@api.get("/track-links/{tid}/report")
+def track_link_report(tid: str, scan_url: str = ""):
+    doc = db.track_links.find_one({"_id": tid})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Tracking link not found")
+    from sponsor_report import render_report
+    pdf = render_report(doc, scan_url or f"/api/s/{tid}")
+    fname = (doc.get("label") or "sponsor").replace(" ", "_").lower() + "_scan_report.pdf"
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
 
 app.include_router(api)

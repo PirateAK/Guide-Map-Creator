@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import { toast } from "sonner";
-import { BarChart3, Copy, Loader2, Trash2 } from "lucide-react";
+import { BarChart3, Copy, FileDown, Loader2, Trash2 } from "lucide-react";
 import * as api from "../lib/api";
 
 const host = (u) => { try { return new URL(u).hostname; } catch { return u; } };
@@ -37,6 +37,21 @@ export const TrackStatsDialog = ({ open, onClose }) => {
     }
   };
 
+  const report = async (l) => {
+    try {
+      const blob = await api.trackReport(l.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(l.label || "sponsor").replace(/\s+/g, "_").toLowerCase()}_scan_report.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Scan report downloaded");
+    } catch (e) {
+      toast.error("Report failed", { description: e.message });
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="bg-white max-w-xl" data-testid="track-stats-dialog">
@@ -68,6 +83,10 @@ export const TrackStatsDialog = ({ open, onClose }) => {
                     {l.last_scan ? `Last scan ${new Date(l.last_scan).toLocaleString()}` : "Not scanned yet"}
                   </p>
                 </div>
+                <button type="button" className="text-slate-400 hover:text-emerald-600" title="Download one-page scan report (PDF)"
+                  data-testid={`track-report-${l.id}`} onClick={() => report(l)}>
+                  <FileDown size={14} />
+                </button>
                 <button type="button" className="text-slate-400 hover:text-blue-600" title="Copy tracking link"
                   data-testid={`track-copy-${l.id}`} onClick={() => copy(l.id)}>
                   <Copy size={14} />

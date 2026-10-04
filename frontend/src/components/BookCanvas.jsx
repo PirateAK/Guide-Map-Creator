@@ -230,10 +230,20 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
               <Input data-testid="qr-block-caption-input" placeholder="Scan for Joe's Diner — 2 blocks ahead"
                 value={qrForm?.caption || ""} onChange={(e) => setQrForm((f) => ({ ...f, caption: e.target.value }))} />
             </div>
+            <div className="flex items-center gap-2">
+              <div className="space-y-1 flex-1">
+                <p className="text-xs font-semibold text-slate-600">Brand color</p>
+                <div className="flex items-center gap-2">
+                  <input type="color" data-testid="qr-color-input" className="h-8 w-10 cursor-pointer rounded border border-slate-200 p-0.5"
+                    value={qrForm?.qr_color || "#000000"} onChange={(e) => setQrForm((f) => ({ ...f, qr_color: e.target.value }))} />
+                  <span className="text-[10px] text-slate-400">Too-light colors are auto-darkened so the code stays scannable</span>
+                </div>
+              </div>
+            </div>
             {(qrForm?.url || "").trim() && (
               <div className="flex justify-center">
                 <div className="rounded-lg border border-slate-300 bg-white p-2 w-28">
-                  <img src={qrPngUrl(qrForm.url.trim())} alt="QR preview" className="w-full" />
+                  <img src={qrPngUrl(qrForm.url.trim(), qrForm?.qr_color)} alt="QR preview" className="w-full" />
                   {(qrForm?.caption || "").trim() && <p className="text-center text-[9px] text-slate-500 leading-tight mt-0.5">{qrForm.caption}</p>}
                 </div>
               </div>
@@ -251,7 +261,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
               onClick={async () => {
                 const url = qrForm.url.trim();
                 const caption = (qrForm.caption || "").trim();
-                let fields = { url, caption, target_url: null, track_id: null };
+                let fields = { url, caption, target_url: null, track_id: null, qr_color: qrForm.qr_color || "#000000" };
                 if (qrForm.tracked) {
                   setQrSaving(true);
                   try {
@@ -259,7 +269,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
                     let tid = qrForm.track_id;
                     if (tid) await updateTrackLink(tid, { url, label });
                     else tid = (await createTrackLink({ url, label })).id;
-                    fields = { url: scanUrl(tid), caption, target_url: url, track_id: tid };
+                    fields = { url: scanUrl(tid), caption, target_url: url, track_id: tid, qr_color: qrForm.qr_color || "#000000" };
                   } catch (e) {
                     toast.error("Could not create the tracking link", { description: e.response?.data?.detail || e.message });
                     setQrSaving(false);
@@ -304,7 +314,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
           </div>
           {selBlock.kind === "qr" && (
             <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" data-testid="edit-qr-btn"
-              onClick={() => setQrForm({ id: sel, url: selBlock.target_url || selBlock.url || "", caption: selBlock.caption || "", tracked: !!selBlock.track_id, track_id: selBlock.track_id || null })}>
+              onClick={() => setQrForm({ id: sel, url: selBlock.target_url || selBlock.url || "", caption: selBlock.caption || "", tracked: !!selBlock.track_id, track_id: selBlock.track_id || null, qr_color: selBlock.qr_color || "#000000" })}>
               Edit URL / caption
             </button>
           )}
@@ -399,7 +409,7 @@ function SheetEditor({ blocks, setBlocks, pageSize, font, qrOverlay }) {
                 className={`absolute cursor-grab rounded-lg border border-slate-300 bg-white ${ring}`}
                 style={{ ...common, padding: Math.max(3, b.w * W * 0.06) }}
                 onPointerDown={(e) => startDrag(e, b)} onContextMenu={(e) => dupe(e, b)}>
-                <img src={qrPngUrl(b.url || " ")} alt="QR" draggable={false} className="w-full pointer-events-none" />
+                <img src={qrPngUrl(b.url || " ", b.qr_color)} alt="QR" draggable={false} className="w-full pointer-events-none" />
                 {(b.caption || "").trim() && (
                   <p className="text-center pointer-events-none" style={{ fontSize: Math.max(6, 7.5 * pxPerPt), lineHeight: 1.25, color: "#475569" }}>
                     {b.caption}
@@ -537,7 +547,7 @@ export const BookCanvas = ({ bookState, projects }) => {
         const entries = [];
         const scan = (blocks, label) => (blocks || []).forEach((b) => {
           if (b.kind === "qr" && (b.url || "").trim()) {
-            entries.push({ url: b.url, caption: (b.caption || "").trim(), target: b.target_url || b.url, page: label });
+            entries.push({ url: b.url, caption: (b.caption || "").trim(), target: b.target_url || b.url, page: label, color: b.qr_color });
           }
         });
         scan(book.front_cover?.blocks, "Cover");
@@ -559,7 +569,7 @@ export const BookCanvas = ({ bookState, projects }) => {
             <div className="space-y-2 overflow-hidden">
               {entries.slice(0, 10).map((e, i) => (
                 <div key={i} className="flex items-center gap-3 border-b border-slate-100 pb-2" data-testid={`sponsor-entry-${i}`}>
-                  <img src={qrPngUrl(e.url)} alt="QR" className="h-12 w-12 shrink-0" />
+                  <img src={qrPngUrl(e.url, e.color)} alt="QR" className="h-12 w-12 shrink-0" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-slate-800">{e.caption || hostOf(e.target)}</p>
                     <p className="truncate text-[10px] text-slate-500">{hostOf(e.target)} · {e.page}</p>

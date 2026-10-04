@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 import { Button } from "./components/ui/button";
@@ -19,6 +19,10 @@ import { ExplorerMap } from "./components/ExplorerMap";
 import { AboutDialog } from "./components/AboutDialog";
 import { useBook } from "./hooks/useBook";
 import SharePage from "./pages/SharePage";
+import GuidePage from "./pages/GuidePage";
+import { AuthProvider } from "./context/AuthContext";
+import { AuthCallback } from "./components/AuthCallback";
+import { AccountMenu } from "./components/AccountMenu";
 import * as api from "./lib/api";
 
 const DEMO = { region: "Ketchikan, Alaska", road_name: "Tongass Highway", start_landmark: "Ketchikan Creek", end_landmark: "" };
@@ -43,12 +47,23 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/share/:token" element={<SharePage />} />
-        <Route path="/*" element={<MapCreator />} />
-      </Routes>
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <AppRouter />
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
+
+function AppRouter() {
+  const location = useLocation(); // read hash from here, not window.location.hash (not reactive)
+  if (location.hash?.includes("session_id=")) return <AuthCallback />;
+  return (
+    <Routes>
+      <Route path="/share/:token" element={<SharePage />} />
+      <Route path="/guide/:token" element={<GuidePage />} />
+      <Route path="/*" element={<MapCreator />} />
+    </Routes>
   );
 }
 
@@ -552,6 +567,7 @@ function MapCreator() {
           <div>
             <h1 className="font-heading text-base font-extrabold tracking-tight leading-none">Guide Map Creator</h1>
             <div className="flex items-center gap-2">
+          <AccountMenu />
               <p className="text-[11px] text-slate-500 leading-tight">Strip maps · area & trail maps · offline regions · vector PDF guide books</p>
               <AboutDialog />
             </div>

@@ -50,7 +50,7 @@ def _emit_blocks(pdf, blocks, figsize):
                 from PIL import Image
                 from matplotlib.patches import FancyBboxPatch
                 from qr_stamp import qr_png_bytes
-                qr_img = Image.open(io.BytesIO(qr_png_bytes(b["url"].strip())))
+                qr_img = Image.open(io.BytesIO(qr_png_bytes(b["url"].strip(), fill=b.get("qr_color") or "#000000")))
                 figw, figh = figsize
                 qr_h = w * figw / figh
                 caption = (b.get("caption") or "").strip()
@@ -145,7 +145,8 @@ def _sponsor_entries(book):
         for b in blocks or []:
             if b.get("kind") == "qr" and (b.get("url") or "").strip():
                 out.append({"url": b["url"].strip(), "caption": (b.get("caption") or "").strip(),
-                            "target": (b.get("target_url") or b.get("url")).strip(), "page": label})
+                            "target": (b.get("target_url") or b.get("url")).strip(), "page": label,
+                            "color": b.get("qr_color") or "#000000"})
     scan((book.get("front_cover") or {}).get("blocks"), "Cover")
     for i, p in enumerate(book.get("pages", [])):
         scan(p.get("blocks"), f"Page {i + 1}")
@@ -179,7 +180,7 @@ def _emit_sponsors(pdf, book, figsize):
         for i, e in enumerate(shown):
             y_top = top0 - i * row_h
             try:
-                img = Image.open(io.BytesIO(qr_png_bytes(e["url"])))
+                img = Image.open(io.BytesIO(qr_png_bytes(e["url"], fill=e.get("color") or "#000000")))
                 ax.imshow(img, extent=(0.08, 0.08 + qw, y_top - qh, y_top), aspect="auto", zorder=2)
             except Exception:
                 pass
@@ -195,6 +196,22 @@ def _emit_sponsors(pdf, book, figsize):
                     fontsize=7.5, ha="center", color="#94A3B8")
     pdf.savefig(fig)
     plt.close(fig)
+
+
+def render_cover_png(book):
+    """Small PNG preview of the front cover for the public guide page."""
+    import pymupdf
+    size = PAGE_SIZES.get(book.get("page_size", "book"), PAGE_SIZES["book"])
+    fam = FONT_FAMILIES.get(book.get("font"), "DejaVu Sans")
+    buf = io.BytesIO()
+    with plt.rc_context({"font.family": fam}), PdfPages(buf) as raw:
+        pdf = _CountingPdf(raw)
+        _emit_blocks(pdf, (book.get("front_cover") or {}).get("blocks"), size)
+    buf.seek(0)
+    doc = pymupdf.open("pdf", buf.read())
+    png = doc[0].get_pixmap(dpi=50).tobytes("png")
+    doc.close()
+    return "data:image/png;base64," + base64.b64encode(png).decode()
 
 
 def render_book_pdf(book, items, mode="digital"):
