@@ -160,6 +160,13 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Selection toolbar for shapes: color picker (shape-color-input), thickness slider (shape-stroke-slider), H slider + Fill toggle (circle/rect), Rotate 90° (line/arrow). Duplicate: right-click ANY block (onContextMenu) or toolbar button (block-duplicate-btn); offsets +0.04.
 - Verified: PDF cover with all 7 element types rendered exactly; UI insert/select/duplicate/delete flows pass; demo book cover restored after tests.
 
+## Iteration 21 (Jun 2026 — QR COLORS + INVOICE SHEETS + CREATOR ACCOUNTS/PUBLISH, v1.21.0, testing agent iteration_13: 17/17 pass)
+- QR brand colors: qr_stamp._safe_fill (proportional darkening preserves hue, luminance ≤0.45 guard); color param on /api/qr.png; qr_color on QR blocks (picker in Add QR dialog); colored in preview, PDF, sponsor index.
+- Sponsor invoice sheet: /api/s/{tid} now logs timestamps (log[], cap 2000); GET /api/track-links/{tid}/report?scan_url= → 1-page PDF (sponsor_report.py: totals, 30/7-day windows, first/last scan, QR, notes lines); FileDown button per row in TrackStats.
+- Creator accounts (DUAL AUTH per playbooks): /app/backend/auth.py — email/password (bcrypt + JWT access 60min/refresh 7d httpOnly cookies, brute force 5/15min, seeded creator@guidemapcreator.com/creator123) AND Emergent Google (/api/auth/session exchange → user_sessions session_token cookie). get_current_user accepts cookies or Bearer (JWT or session token). JWT_SECRET in backend/.env.
+- Publish online: POST/GET-status/DELETE /api/books/{bid}/publish (auth), public GET /api/guides/{token} (+views) and /pdf (+downloads), cover thumb via book_render.render_cover_png. Frontend: AuthContext/AuthDialog/AuthCallback (useLocation hash session_id routing), AccountMenu (My published guides dialog), PublishDialog (PublishButton in BookPanel), /guide/:token GuidePage. Demo publish token f1bac96c60.
+- Docs: /app/auth_testing.md, /app/memory/test_credentials.md updated.
+
 ## Backlog / Future (P1/P2)
 ### Approved next-session queue (Jun 2026 — see TOMORROW.md for full specs/decisions)
 - P0: Guide Book composer element toolkit — bullets, arrows, lines (widths), shapes (circle/square, sized+colored), drag to place, right-click duplicate, click-select to edit/delete (user request)

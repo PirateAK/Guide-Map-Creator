@@ -1,0 +1,30 @@
+{
+  "summary": "Iteration 13 (v1.21.0) testing — email/password auth, Google-style Bearer session, publish flow, public guide page, QR brand colors with auto-darken, sponsor invoice PDF report, and regression. 17/17 backend pytest cases pass. UI flows for sign-in / wrong password error / my-guides dialog / public guide page / signout verified via Playwright on the public preview URL.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration13.py",
+    "/app/test_reports/pytest/iteration13.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "qr_stamp._safe_fill multiplies RGB by 0.8 until luminance < 0.45. For pure white input it converges to ~#686868 (luminance ~0.41). Scannable but gray; consider using a per-channel floor and preserving hue (HSL luminance clamp) so brand colors like light-pink darken to a dark version of pink rather than gray.",
+    "server.qr_preview (line 932) does not clamp/validate the color input — malformed strings fall through to _safe_fill which safely defaults to #000000. OK, but a 400 on invalid hex would be clearer.",
+    "server.py is approaching large-file territory (publish_book ~L785 + QR + report routes); worth splitting routes into routers/ modules for maintainability.",
+    "Public /api/guides/{token} increments views on every GET including bots/HEADs — consider ignoring HEAD and adding simple IP+UA debouncing.",
+    "Review `Missing Description or aria-describedby` warning emitted by several shadcn DialogContent instances (auth-dialog, my-guides-dialog) — accessibility nit."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration13.py"
+  ],
+  "success_rate": {"backend": "100% (17/17)", "frontend": "100% of flows exercised"},
+  "test_credentials": "creator@guidemapcreator.com / creator123 (seeded)",
+  "seed_data_creation": "Transient throwaway users created and deleted inside tests (test_reg_*, test.google.*). No persistent seed data added.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The publish-online-btn [data-testid] lives inside the open book composer, NOT on the Guide Book tab's book list. To exercise the publish UI, click a book's Open button first (there is no data-testid on the Open action; use book title text or add one). Public guide page /guide/{token} currently renders cover + title + description + Read/Download button correctly. Sponsor report endpoint /api/track-links/{sid}/report accepts optional scan_url query and returns a 1-page PDF. QR auto-darken converges to gray for light brand colors — see code review comment #1. All httpOnly cookies set with secure+samesite=none; use the external preview URL (REACT_APP_BACKEND_URL) for browser flows."
+}
