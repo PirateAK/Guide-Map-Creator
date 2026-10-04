@@ -1,5 +1,13 @@
 # Next Session Queue (Guide Map Creator)
 
+## P0 — Guide Book composer element toolkit (user request, queued)
+More tools/elements to place on a page while editing in the Guide Book tab:
+- **Bullet points** (bulleted list text block)
+- **Arrows** and **lines** of different widths
+- **Basic shapes**: circle, square (and similar) — resizable and colorable (fill/outline)
+- Interactions: after picking an element, **drag it into position**; **right-click an element to spawn another copy** to place elsewhere; **click to select/highlight** then edit (color/size/width) or delete
+- Implementation notes: new block kinds ("shape": {shape: circle|rect|line|arrow, color, stroke_w, w, h, rotation?}, bullets as text block variant with list markers). Must render identically in SheetEditor preview AND book_render._emit_blocks (matplotlib patches: Circle/Rectangle/FancyArrow/Line2D). Reuse existing drag/select/slider toolbar; add color + stroke-width controls; context-menu (onContextMenu) for duplicate.
+
 ## P0 — Strip Map pin hand-off rework (user request, queued while away)
 "Send Start/End pins to Strip Map" needs work:
 1. **Pins visible on the strip map** — show the sent Start/End pins as markers on the generated strip diagram (match explorer pin colors: start green #059669, end red #DC2626).

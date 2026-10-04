@@ -148,6 +148,7 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 
 ## Backlog / Future (P1/P2)
 ### Approved next-session queue (Jun 2026 — see TOMORROW.md for full specs/decisions)
+- P0: Guide Book composer element toolkit — bullets, arrows, lines (widths), shapes (circle/square, sized+colored), drag to place, right-click duplicate, click-select to edit/delete (user request)
 - P0: Strip Map pin hand-off rework — pins visible on strip, start/end pins clip the range, auto-build when pins sent, Clear button to reset strip form (user request)
 - P0: Custom QR colors (brand colors + scannability guard)
 - P0: Sponsor invoice sheet (per-sponsor one-page PDF report; needs scan timestamp logging)
