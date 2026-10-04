@@ -2,7 +2,23 @@ import axios from "axios";
 
 const API = `${process.env.REACT_APP_BACKEND_URL || ""}/api`;
 
-export const buildRoute = (payload) => axios.post(`${API}/routes/build`, payload).then((r) => r.data);
+const pollJob = async (jobId) => {
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const j = await axios.get(`${API}/jobs/${jobId}`).then((r) => r.data);
+    if (j.status === "done") return j.result;
+    if (j.status === "error") {
+      const err = new Error(j.error);
+      err.response = { status: j.code || 500, data: { detail: j.error } };
+      throw err;
+    }
+  }
+};
+
+export const buildRoute = async (payload) => {
+  const { job_id } = await axios.post(`${API}/routes/build/start`, payload).then((r) => r.data);
+  return pollJob(job_id);
+};
 export const fetchPages = (payload) => axios.post(`${API}/pages`, payload).then((r) => r.data);
 export const geocodePlace = (query, region) => axios.post(`${API}/geocode`, { query, region }).then((r) => r.data);
 export const revGeocode = (lat, lon) => axios.post(`${API}/revgeocode`, { lat, lon }).then((r) => r.data);
@@ -26,7 +42,10 @@ export const importProjects = (payload) => axios.post(`${API}/projects/import`, 
 export const fetchPlaces = (routeId, group, radiusFt) =>
   axios.post(`${API}/routes/${routeId}/places`, { group, radius_ft: radiusFt }).then((r) => r.data);
 export const duplicateProject = (id) => axios.post(`${API}/projects/${id}/duplicate`).then((r) => r.data);
-export const buildArea = (payload) => axios.post(`${API}/areas/build`, payload).then((r) => r.data);
+export const buildArea = async (payload) => {
+  const { job_id } = await axios.post(`${API}/areas/build/start`, payload).then((r) => r.data);
+  return pollJob(job_id);
+};
 export const getArea = (id) => axios.get(`${API}/areas/${id}`).then((r) => r.data);
 export const locateArea = (id, query) => axios.post(`${API}/areas/${id}/locate`, { query }).then((r) => r.data);
 export const exportAreaPdf = (payload) =>

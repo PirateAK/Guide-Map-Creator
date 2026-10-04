@@ -167,6 +167,16 @@ Web app that turns a single US highway/road (start landmark → end landmark) in
 - Publish online: POST/GET-status/DELETE /api/books/{bid}/publish (auth), public GET /api/guides/{token} (+views) and /pdf (+downloads), cover thumb via book_render.render_cover_png. Frontend: AuthContext/AuthDialog/AuthCallback (useLocation hash session_id routing), AccountMenu (My published guides dialog), PublishDialog (PublishButton in BookPanel), /guide/:token GuidePage. Demo publish token f1bac96c60.
 - Docs: /app/auth_testing.md, /app/memory/test_credentials.md updated.
 
+## Iteration 22 (Jun 2026 — HELP TAB + AUTO QR WIRE-UP, v1.22.0, self-tested via UI automation)
+- "Use my published guide link" button (use-published-link-btn) in BookPanel QR stamp section: fetches publish-status, sets qr.url to {origin}/guide/{token}; toasts guide sign-in/publish-first paths.
+- Help tab (tab-help, lifebuoy icon in sidebar tab row): HelpPanel.jsx in main area — accordion guide covering quick start, strip pins, composer, QR/sponsor sales, scan tracking/reports, publishing, offline/thumb-drive, troubleshooting.
+- PENDING: production deploy awaiting user's "confirm deploy" (50 ECU first-deploy charge).
+
+## Iteration 23 (Jun 2026 — PRODUCTION BUG FIXES, v1.23.0, testing agent iteration_14 + mocked 429 unit test)
+- BUG 1 (prod-only 500 on preload): RCA via deployer debug — Nominatim rate-limits (429) the shared production egress IP; geopy GeocoderRateLimited was unhandled. Fix: overpass_client._nominatim_call retries (0/2/5s backoff) on RateLimited/Unavailable/TimedOut/ServiceError then raises clean RuntimeError; descriptive UA; applied to geocode/revgeocode/revgeocode_road; endpoints return 502/503 friendly messages. RCA doc: /app/deployer-agent-docs/RCA_3b003a74-*.MD. DURABLE option (future): keyed geocoder (LocationIQ/Mapbox) if 429s persist in prod.
+- BUG 2 (120s edge proxy killed map builds in prod): background jobs + polling — POST /api/routes/build/start & /api/areas/build/start → {job_id}; GET /api/jobs/{id} → running|done|error (in-memory _jobs dict, 300 cap, lock). api.js buildRoute/buildArea poll every 2.5s, raise axios-shaped errors so existing toasts work. Old sync endpoints kept.
+- Redeploy dispatched with both fixes (job 03c5eb31). In-memory jobs: fine single-pod; note for HA future.
+
 ## Backlog / Future (P1/P2)
 ### Approved next-session queue (Jun 2026 — see TOMORROW.md for full specs/decisions)
 - P0: Guide Book composer element toolkit — bullets, arrows, lines (widths), shapes (circle/square, sized+colored), drag to place, right-click duplicate, click-select to edit/delete (user request)

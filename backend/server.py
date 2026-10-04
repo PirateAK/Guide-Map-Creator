@@ -3,6 +3,7 @@ import logging
 import os
 import secrets
 import sys
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,7 +34,7 @@ from auth import auth_router, get_current_user, seed_creator
 
 client, db = get_client_db()
 
-APP_VERSION = "1.21.0"
+APP_VERSION = "1.23.0"
 
 app = FastAPI(title="Linear Guide Map Creator")
 api = APIRouter(prefix="/api")
@@ -170,6 +171,48 @@ def routes_build(req: BuildRequest):
     return route
 
 
+# ---- background build jobs (production proxies kill requests >120s; polling never does) ----
+_jobs = {}
+_jobs_lock = threading.Lock()
+
+
+def _start_job(fn):
+    jid = str(uuid.uuid4())
+    with _jobs_lock:
+        if len(_jobs) > 300:
+            for k in [k for k, v in _jobs.items() if v.get("status") != "running"][:150]:
+                _jobs.pop(k, None)
+        _jobs[jid] = {"status": "running"}
+
+    def run():
+        try:
+            result = fn()
+            with _jobs_lock:
+                _jobs[jid] = {"status": "done", "result": result}
+        except HTTPException as e:
+            with _jobs_lock:
+                _jobs[jid] = {"status": "error", "error": e.detail, "code": e.status_code}
+        except Exception as e:
+            with _jobs_lock:
+                _jobs[jid] = {"status": "error", "error": str(e), "code": 500}
+    threading.Thread(target=run, daemon=True).start()
+    return {"job_id": jid}
+
+
+@api.post("/routes/build/start")
+def routes_build_start(req: BuildRequest):
+    return _start_job(lambda: routes_build(req))
+
+
+@api.get("/jobs/{jid}")
+def job_status(jid: str):
+    with _jobs_lock:
+        j = _jobs.get(jid)
+    if not j:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return j
+
+
 def _get_route(route_id):
     doc = db.routes.find_one({"_id": route_id})
     if not doc:
@@ -214,10 +257,13 @@ def routes_places(route_id: str, req: PlacesRequest):
 def geocode_endpoint(req: GeocodeRequest):
     q = req.query.strip()
     result = None
-    if req.region:
-        result = geocode(f"{q}, {req.region}")
-    if not result:
-        result = geocode(q)
+    try:
+        if req.region:
+            result = geocode(f"{q}, {req.region}")
+        if not result:
+            result = geocode(q)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     if not result:
         raise HTTPException(status_code=404, detail=f"Could not find '{req.query}'.")
     return result
@@ -279,7 +325,10 @@ class PreloadRequest(BaseModel):
 @api.post("/regions/preload")
 def regions_preload(req: PreloadRequest):
     radius = max(0.5, min(50.0, req.radius_miles))
-    g = geocode(f"{req.place}, USA") or geocode(req.place)
+    try:
+        g = geocode(f"{req.place}, USA") or geocode(req.place)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Place lookup service is unreachable right now ({e}). Try again in a minute.")
     if not g:
         raise HTTPException(status_code=422, detail=f"Could not find '{req.place}'. Try 'City, State'.")
     rid = str(uuid.uuid4())
@@ -436,6 +485,11 @@ def areas_build(req: AreaBuildRequest):
     db.areas.replace_one({"_id": area_id}, {"_id": area_id, **area,
                          "created_at": datetime.now(timezone.utc).isoformat()}, upsert=True)
     return {"area_id": area_id, **area}
+
+
+@api.post("/areas/build/start")
+def areas_build_start(req: AreaBuildRequest):
+    return _start_job(lambda: areas_build(req))
 
 
 def _get_area(area_id):

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="6" time="123.143" timestamp="2026-10-04T05:25:16.886426+00:00" hostname="agent-env-692baee4-44b9-40a3-bd1f-f7b44e8a728c"><testcase classname="tests.test_iteration14.TestJobErrors" name="test_strip_build_imaginary_road_errors" time="120.129"><failure message="AssertionError: final: {'status': 'running'}&#10;assert 'running' == 'error'&#10;  &#10;  - error&#10;  + running">backend/tests/test_iteration14.py:92: in test_strip_build_imaginary_road_errors
+    assert final["status"] == "error", f"final: {final}"
+E   AssertionError: final: {'status': 'running'}
+E   assert 'running' == 'error'
+E     
+E     - error
+E     + running</failure></testcase><testcase classname="tests.test_iteration14.TestPreload" name="test_preload_valid_place_returns_200" time="6.073" /><testcase classname="tests.test_iteration14.TestPreload" name="test_preload_invalid_place_returns_422" time="2.880" /><testcase classname="tests.test_iteration14.TestAreaBuildJob" name="test_area_build_start_and_poll" time="2.527" /><testcase classname="tests.test_iteration14.TestJobErrors" name="test_nonexistent_job_returns_404" time="0.002" /><testcase classname="tests.test_iteration14.TestStripBuildJob" name="test_strip_build_start_and_poll" time="2.521" /></testsuite></testsuites>
