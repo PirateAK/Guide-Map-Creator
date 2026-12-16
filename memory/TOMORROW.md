@@ -67,3 +67,19 @@ Agreed build order (each part independently shippable):
 - Part 3: Customer mobile web reader (PWA-style): scan → preview → buy → offline library. MEDIUM-LARGE.
 - Part 4: Payments — Stripe membership subscription for creators (commission/payouts deferred). MEDIUM.
 
+
+## Feature Brief audit from old "mapguide-generator" project (Dec 2026, user pasted before deleting old copy)
+Checked against this codebase (v1.23.0) — almost everything was already built here:
+- Feature 1 Custom Markers (click / address / mile placement, online vs offline mode w/ branch
+  line + offset_miles, preset icons, labels, saved with project, collision stacking): DONE
+  (MarkerEditor.jsx, ControlPanel.jsx lines ~398-410, map_layout.py)
+- Feature 2 Orientation toggle (Landscape/Portrait, preview + PDF): DONE (ControlPanel.jsx)
+- Feature 3 Page size selector (Letter 8.5x11 + 6x9 trim, auto page-split adapts): DONE
+  - Future idea from brief: add more trims (5x8, 5.5x8.5) — NOT done, trivial if wanted
+- Feature 4 Version/Copy-ID stamp: PARTIAL
+  - UI version footer/About dialog: DONE (lib/version.js = APP_VERSION, AboutDialog.jsx, HelpPanel.jsx)
+  - NOT done: printing "Guide Map Creator vX.Y.Z + short build/copy ID" in the exported PDF
+    corner (pdf_render.py / book_render.py have no version stamp). Low effort, high payoff —
+    candidate for next session.
+- Edge cases from brief (far-from-route snap warning, geocode failure fallback, density nudge):
+  already handled in existing marker/geocode/layout logic.
