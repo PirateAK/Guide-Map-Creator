@@ -24,7 +24,7 @@ Notes:
 ## Run without packaging (dev mode)
 ```
 cd backend
-pip install fastapi uvicorn python-dotenv requests geopy shapely matplotlib pydantic
+pip install fastapi uvicorn python-dotenv requests geopy shapely matplotlib pydantic bcrypt PyJWT
 set USE_LOCAL_DB=1
 python desktop.py
 ```

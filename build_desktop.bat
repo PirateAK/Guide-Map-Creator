@@ -18,7 +18,7 @@ cd ..
 
 echo [2/3] Installing backend deps + PyInstaller...
 cd backend
-python -m pip install fastapi uvicorn python-dotenv requests geopy shapely matplotlib pydantic pymupdf qrcode pillow pyinstaller
+python -m pip install fastapi uvicorn python-dotenv requests geopy shapely matplotlib pydantic pymupdf qrcode pillow pyinstaller bcrypt PyJWT
 if errorlevel 1 goto :fail
 
 echo [3/3] Packaging GuideMapCreator.exe ...
@@ -34,6 +34,8 @@ python -m PyInstaller --noconfirm --onefile --name GuideMapCreator ^
   --hidden-import uvicorn.protocols.http.auto ^
   --hidden-import uvicorn.protocols.websockets.auto ^
   --hidden-import uvicorn.lifespan.on ^
+  --hidden-import bcrypt ^
+  --hidden-import jwt ^
   desktop.py
 if errorlevel 1 goto :fail
 
